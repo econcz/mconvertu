@@ -31,6 +31,8 @@ Version 1.0.0 of mconvertu corresponds to version 1.2.0 of the Python package [p
 
 ## Installation
 
+Download or clone [mconvertu](https://github.com/econcz/mconvertu), then add the folder containing `+convertu` to the MATLAB path:
+
 ```matlab
 addpath('path/to/mconvertu')
 ```
@@ -698,13 +700,14 @@ Version 1.0.0 is the first release: the MATLAB version of pyconvertu 1.2.0, rcon
 
 If you use mconvertu in your work, please cite the version of the package you used:
 
-mconvertu, version 1.0.0: From/to Classification Converter [MATLAB package].
+mconvertu, version 1.0.0: From/to Classification Converter [MATLAB package]. [Source repository](https://github.com/econcz/mconvertu).
 
 ```bibtex
 @manual{mconvertu,
   title   = {mconvertu: From/to Classification Converter},
   author  = {Bolotov, I.},
-  note    = {MATLAB package version 1.0.0}
+  note    = {MATLAB package version 1.0.0},
+  url     = {https://github.com/econcz/mconvertu}
 }
 ```
 
