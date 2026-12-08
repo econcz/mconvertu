@@ -4,14 +4,16 @@ function s = nfc_(s)
 %   ordering, and canonical composition (Unicode Standard Annex #15), with
 %   the tables of private/nfc_data.txt (generated from Python's
 %   unicodedata, see tools/make_unicode_data.py) and Hangul syllables
-%   handled algorithmically. S is UTF-16, as MATLAB stores text; code
-%   points above U+FFFF are surrogate pairs. A string with no code unit at
-%   or above U+0300 is returned at once (it is already in NFC).
-if isempty(s) || all(s < 768)
+%   handled algorithmically. S is UTF-16, as MATLAB stores text (code
+%   points above U+FFFF are surrogate pairs), or UTF-8, as Octave stores
+%   it (cps_ and chr_ convert). A string with no code point at or above
+%   U+0300 is returned at once (it is already in NFC): in UTF-8, no byte
+%   at or above 0xCC, the first byte of U+0300.
+if isempty(s) || all(s < 204) || (all(s < 768) && ~is_octave_())
     return
 end
 T  = tables_();
-cp = to_cp_(double(s));
+cp = cps_(s);
 if ~any(T.unsafe(cp + 1))
     return
 end
@@ -85,7 +87,7 @@ if n > 1
     end
     cp = cp(1:k);
 end
-s = char(to_utf16_(cp));
+s = chr_(cp);
 end
 
 function x = compose_(T, a, b)
@@ -98,40 +100,6 @@ elseif a >= 44032 && a <= 55203 && mod(a - 44032, 28) == 0 && ...
     x = a + b - 4519;
 elseif isKey(T.comp, a * 2097152 + b)
     x = T.comp(a * 2097152 + b);
-end
-end
-
-function cp = to_cp_(u)
-% UTF-16 code units -> code points (a lone surrogate is kept)
-h = find(u(1:end - 1) >= 55296 & u(1:end - 1) <= 56319 & ...
-         u(2:end) >= 56320 & u(2:end) <= 57343);
-if isempty(h)
-    cp = u;
-    return
-end
-u(h) = (u(h) - 55296) * 1024 + (u(h + 1) - 56320) + 65536;
-u(h + 1) = [];
-cp = u;
-end
-
-function u = to_utf16_(cp)
-% code points -> UTF-16 code units
-b = find(cp > 65535);
-if isempty(b)
-    u = cp;
-    return
-end
-u = zeros(1, numel(cp) + numel(b));
-j = 0;
-for c = cp
-    if c > 65535
-        c = c - 65536;
-        u(j + 1:j + 2) = [55296 + floor(c / 1024), 56320 + mod(c, 1024)];
-        j = j + 2;
-    else
-        j = j + 1;
-        u(j) = c;
-    end
 end
 end
 

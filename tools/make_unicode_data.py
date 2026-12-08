@@ -7,9 +7,12 @@ canonical decompositions, primary composites, and the code points an NFC
 check must look at) and +convertu/private/unicode_names.txt (the names that
 `\\N{...}` in a regular expression may use: Latin, IPA, and spacing modifier
 letters, combining marks, Greek, Cyrillic, Latin Extended Additional, general
-punctuation, currency, and letterlike symbols). Hangul syllables are handled
-algorithmically and are left out. The Unicode version is that of the Python
-running the script; it is written into both files.
+punctuation, currency, and letterlike symbols), and
++convertu/private/id_data.txt (the code points that may start and continue a
+group name, as Python's str.isidentifier(), for GNU Octave). Hangul syllables
+are handled algorithmically and are left out of the NFC tables. The Unicode
+version is that of the Python running the script; it is written into the
+files.
 """
 import os
 import sys
@@ -72,8 +75,18 @@ def main():
         f.write(f"# Unicode {ver} character names for \\N{{...}}, written by "
                 f"tools/make_unicode_data.py\n")
         f.write("".join(f"{c:04X}\t{n}\n" for c, n in names if n))
+    first = ranges((c, 1) for c in CPS if chr(c).isidentifier())
+    other = ranges((c, 1) for c in CPS if ("a" + chr(c)).isidentifier())
+    with open(os.path.join(OUT, "id_data.txt"), "w", newline="\n") as f:
+        f.write(f"# Unicode {ver} identifier tables of mconvertu (first and "
+                f"other characters of str.isidentifier()), written by "
+                f"tools/make_unicode_data.py\n")
+        for name, rows in (("first", first), ("other", other)):
+            f.write(f"{name} {len(rows)} 2\n")
+            f.write("".join(f"{a} {b}\n" for a, b, _ in rows))
     print(ver, "ccc", len(ccc), "dec", len(dec), "comp", len(comp),
-          "unsafe", len(unsafe), "names", sum(1 for _, n in names if n))
+          "unsafe", len(unsafe), "names", sum(1 for _, n in names if n),
+          "first", len(first), "other", len(other))
 
 
 if __name__ == "__main__":

@@ -7,14 +7,15 @@ function out = convertu(varargin)
 %   text, the overview of mconvertu.
 %
 %   mconvertu - From/to Classification Converter for MATLAB
-%   Version 1.0.0 (R2025b) 04-Dec-2026
+%   Version 1.1.0 (R2025b) 08-Dec-2026
 %
 %   mconvertu converts text into a target classification with a JSON
 %   mapping of regular expressions: e.g., country names in English or
 %   French and ISO 3166-1 alpha-2, alpha-3, or numeric codes into any of
 %   these or into the names in Czech, Russian, or Chinese. It corresponds
 %   to pyconvertu 1.2.0 (Python), rconvertu 1.2.0 (R), ConvertU.jl 1.0.0
-%   (Julia), and Stata's pyconvertu 1.4.2 and cconv 1.1.3.
+%   (Julia), and Stata's pyconvertu 1.4.2 and cconv 1.1.3. The same
+%   package runs in GNU Octave 11 (see GNU Octave in convertu.cconv).
 %
 %   Conversion
 %     convertu.cconv                - Convert text into a target
@@ -32,7 +33,7 @@ function out = convertu(varargin)
 %                           the default classification of all versions.
 %
 %   Call the functions as convertu.cconv(...), or import convertu.* and
-%   call cconv(...). See the README for examples.
+%   call cconv(...) (MATLAB only). See the README for examples.
 %
 %   Syntax:
 %
@@ -44,3 +45,4 @@ function out = convertu(varargin)
 %   See also convertu.cconv, convertu.check_classification.
 out = convertu.cconv(varargin{:});
 end
+% an extra line to even the total number

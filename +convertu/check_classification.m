@@ -180,8 +180,10 @@ tf = (ischar(s) && (isrow(s) || isempty(s))) || ...
 end
 
 function tf = hasregex_(d)
+% a non-empty char row vector or string scalar (char, not strlength, which
+% Octave does not have)
 tf = has_(d, 'regex') && istext_(get_(d, 'regex')) && ...
-     strlength(string(get_(d, 'regex'))) > 0;
+     ~isempty(char(get_(d, 'regex')));
 end
 
 function fail_(msg)

@@ -6,7 +6,12 @@ function v = json_read_(txt)
 %   double, true and false a logical, and null []. NaN, Infinity, and
 %   -Infinity, which Python's json module reads by default, are not JSON:
 %   such a value is an error ('NaN is not valid JSON', with the token as
-%   written). Errors have the identifier 'convertu:json'.
+%   written). Errors have the identifier 'convertu:json'. In Octave, TXT
+%   is valid UTF-8, and the positions in the messages count code points,
+%   not bytes; MATLAB counts UTF-16 code units, so a character above
+%   U+FFFF counts once in Octave and twice in MATLAB (in "U+1F600" x, with
+%   the emoji itself between the quotes, x is at position 5 in Octave and
+%   6 in MATLAB).
 pat = ['"[^"\\]*(?:\\.[^"\\]*)*"' ...
        '|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?' ...
        '|true|false|null|NaN|-?Infinity|[\[\]{}:,]'];
@@ -15,9 +20,16 @@ n = numel(txt);
 d = zeros(1, n + 1);
 d(st) = 1;
 d(en + 1) = d(en + 1) - 1;
-gap = cumsum(d(1:n)) == 0 & ~ismember(txt, [' ' char([9 10 13])]);
-if any(gap)
-    bad_(sprintf('unexpected character at position %d', find(gap, 1)));
+gap = find(cumsum(d(1:n)) == 0 & ~ismember(txt, [' ' char([9 10 13])]), 1);
+if is_octave_()
+    % the positions of characters, not of bytes (a character begins at a
+    % byte that is not 10xxxxxx)
+    pos = cumsum(txt < 128 | txt > 191);
+    st = pos(st);
+    gap = pos(gap);
+end
+if ~isempty(gap)
+    bad_(sprintf('unexpected character at position %d', gap));
 end
 m = numel(tok);
 if m == 0
@@ -131,11 +143,33 @@ if any(cellfun(@(x) any(x == '\'), parts))
 end
 out = cell(1, 2 * numel(parts) - 1);
 out(1:2:end) = parts;
+oct = is_octave_();
+done = false(1, numel(esc));                   % the second of a pair
 for j = 1:numel(esc)
+    if done(j)
+        out{2 * j} = '';
+        continue
+    end
     e = esc{j}{1};
     switch e(1)
         case 'u'
-            c = char(hex2dec(e(2:5)));
+            c = hex2dec(e(2:5));
+            if ~oct
+                c = char(c);                       % UTF-16, as MATLAB
+            else
+                % UTF-8, as Octave: a surrogate pair (😀, with
+                % nothing between) is one code point; a lone surrogate is
+                % kept as its three bytes, which cannot be written back
+                if c >= 55296 && c <= 56319 && j < numel(esc) && ...
+                   isempty(parts{j + 1}) && esc{j + 1}{1}(1) == 'u'
+                    d = hex2dec(esc{j + 1}{1}(2:5));
+                    if d >= 56320 && d <= 57343
+                        c = (c - 55296) * 1024 + (d - 56320) + 65536;
+                        done(j + 1) = true;
+                    end
+                end
+                c = chr_(c);
+            end
         case 'b'
             c = char(8);
         case 'f'

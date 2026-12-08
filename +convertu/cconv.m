@@ -18,10 +18,11 @@ function out = cconv(varargin)
 %     file = convertu.cconv('data', DATA, 'json_file', FILE)
 %
 %   The options are name-value pairs (names in any case; name=value
-%   syntax works too) and correspond by name to the arguments of cconv()
-%   in the Python package pyconvertu, the R package rconvertu, and the
-%   Julia package ConvertU.jl. After import convertu.*, the function can
-%   be called as cconv(...).
+%   syntax works too, in MATLAB) and correspond by name to the arguments
+%   of cconv() in the Python package pyconvertu, the R package rconvertu,
+%   and the Julia package ConvertU.jl. After import convertu.*, the
+%   function can be called as cconv(...) (in MATLAB; Octave has no
+%   import). mconvertu also runs in GNU Octave (see GNU Octave below).
 %
 %   Matching:
 %
@@ -32,8 +33,9 @@ function out = cconv(varargin)
 %       (e.g., e followed by U+0301) and padding give the same result as
 %       the composed, trimmed text.
 %   (2) Patterns: the regular expressions are Python re patterns, which
-%       are translated for MATLAB's REGEXP once, when the classification
-%       is read (see Regular Expressions in the README), and matched
+%       are translated for MATLAB's REGEXP (or for Octave's, which is
+%       PCRE) once, when the classification is read (see Regular
+%       Expressions in the README), and matched
 %       case-insensitively, with '.' not matching a newline and without a
 %       multiline flag, so ^ and $ anchor the whole string. A pattern that
 %       Python rejects or that does not compile after the translation is
@@ -145,8 +147,9 @@ function out = cconv(varargin)
 %   points to is replaced, and the link stays a link. A read-only file is
 %   refused, and an existing file keeps its permission bits (read, write,
 %   and execute for the user, the group, and others). If writing, closing,
-%   or renaming fails, the temporary file is removed, and an existing file
-%   is left unchanged (or no file is created). A path in a folder under
+%   or renaming fails, an existing file is left unchanged (or no file is
+%   created), and the temporary file is removed where possible (a failure
+%   to remove it is not reported). A path in a folder under
 %   /dev or /proc, e.g., /dev/stdout or /dev/null (also through a link),
 %   and a named pipe, which cannot be replaced, are written directly.
 %   Without Java (matlab -nojvm), the rename is not atomic, a link is
@@ -154,6 +157,35 @@ function out = cconv(varargin)
 %   a named pipe is refused (see MATLAB-Specific Differences in the
 %   README). The bundled file read with 'info' and 'dump' is written back
 %   byte for byte.
+%
+%   GNU Octave:
+%
+%   The same functions run in GNU Octave 11 (tested with 11.3). On 27,104
+%   conversions with the bundled classification, Octave gave the results
+%   of pyconvertu; MATLAB, as in 1.0.0, differs on a few names, e.g.,
+%   ſlovakia and İtaly (see GNU Octave in the README). Octave text is
+%   UTF-8, so mconvertu reads it as code points there: '.' and quantifiers
+%   take a character above U+FFFF as one character, as in Python. Octave
+%   has no string arrays and no missing text values (TEXT is a char row
+%   vector or a cell array of char), no name=value syntax, and no import;
+%   a char row vector that is not valid UTF-8 matches nothing and is
+%   returned unchanged. Patterns are translated into PCRE2, and the
+%   patterns that Python rejects and that Regular Expressions in the
+%   README lists are rejected; others can still run, and a few match
+%   differently, as listed under GNU Octave in the README (e.g., (?<=a|bc)
+%   compiles, and case folding stays Unicode under the ASCII flag).
+%   Matching is slower than in MATLAB (about 1.4 ms per text and field).
+%   Writing uses system calls instead of Java: mkstemp and link(2) create
+%   the temporary file, chmod(1) sets its permission bits, mv(1) renames
+%   it atomically (rename(2)), and lstat, readlink, stat, and realpath(3)
+%   follow links and tell a named pipe apart. As Octave does not look up
+%   the private functions of a namespace, each call puts the
+%   +convertu/private of its own copy at the front of the path and
+%   restores the path at the end, also after an error; with that folder
+%   itself as the current folder, the path is left as it is. A call also
+%   works from a current folder that holds files named like its helpers
+%   (e.g., the +convertu/private of another copy): it then runs from its
+%   own private folder and returns to the caller's folder at the end.
 %
 %   Errors:
 %
@@ -184,6 +216,51 @@ function out = cconv(varargin)
 %     cconv(to="isoN", text=["AF" "Kosovo" "Atlantis"])
 %
 %   See also convertu.convertu, convertu.check_classification.
+persistent OCT
+if isempty(OCT)
+    OCT = exist('OCTAVE_VERSION', 'builtin') == 5;
+end
+here = '';                       % the caller's folder if the call moves
+if OCT
+    % Octave notes also a disabled warning in lastwarn (e.g., of text
+    % compared with a number): the caller's is taken first and restored
+    % at the end (and this file writes "catch err;", as Octave notes a
+    % missing semicolon after "catch err" when it reads the file)
+    [w0, id0] = lastwarn();
+    % Octave does not look up the private functions of a namespace: the
+    % +convertu/private of this copy goes to the front of the path for
+    % this call only, and the path is restored at the end
+    d = [fileparts(mfilename('fullpath')) filesep 'private'];
+    here = pwd();
+    if numel(here) > 7 && strcmp(here(end - 7:end), [filesep 'private']) ...
+            && ~strcmp(here, d) && strcmp(canonicalize_file_name(here), ...
+                                          canonicalize_file_name(d))
+        d = here;                       % the same folder by another name
+    end
+    p0 = path();
+    if strcmp(here, d)
+        p0 = '';                % d is the current folder, searched first
+    elseif strncmp(p0, [d pathsep], numel(d) + 1) || strcmp(p0, d)
+        p0 = '';                                  % already first: kept
+    elseif ~any(strcmp(strsplit(p0, pathsep), d))
+        p0 = d;                         % not on the path: removed again
+    end
+    if ~isempty(p0)
+        addpath(d);
+    end
+    % Octave looks in the current folder before the path: if it holds a
+    % file named like a helper of this copy (e.g., in the +convertu/private
+    % of another copy), the call runs from d, and a relative json_file is
+    % still read or written from the caller's folder, which is restored
+    % at the end
+    if strcmp(here, d) || ~shadow_(here, d)
+        here = '';
+    end
+    back = onCleanup(@() leave_(p0, d, w0, id0, here));
+    if ~isempty(here)
+        cd(d);
+    end
+end
 o = opts_(varargin);
 if o.has.data
     convertu.check_classification(o.data);
@@ -193,10 +270,10 @@ if o.has.data
         f = path_(o.json_file);
         try
             bytes = utf8_(json_write_(to_internal_(o.data)));
-        catch err
+        catch err;                                      %#ok<NOSEMI>
             fail_('Unable to write to %s: %s', f, err.message);
         end
-        save_(f, bytes);
+        save_(f, bytes, here);
         out = f;
         return
     end
@@ -207,7 +284,7 @@ else
     else
         f = fullfile(fileparts(mfilename('fullpath')), 'classification.json');
     end
-    cls = load_(f);
+    cls = load_(f, here);
 end
 
 % return metadata/sources or the records
@@ -266,11 +343,22 @@ else
            'cell array of char']);
 end
 
-% match NFC without outer whitespace, as Python, R, Julia, and Stata do
-t = cellfun(@(s) trim_(nfc_(s)), items, 'UniformOutput', false);
+% match NFC without outer whitespace, as Python, R, Julia, and Stata do; in
+% Octave, text that is not valid UTF-8 matches nothing (as a missing value)
+skip = miss;
+if OCT
+    skip = skip | ~cellfun(@utf8ok_, items);
+end
+if any(skip(:))
+    t = items;
+    t(~skip) = cellfun(@(s) trim_(nfc_(s)), items(~skip), ...
+                       'UniformOutput', false);
+else
+    t = cellfun(@(s) trim_(nfc_(s)), items, 'UniformOutput', false);
+end
 val = cell(size(items));
 hit = false(size(items));
-hit(miss) = true;                                  % a missing value stays
+hit(skip) = true;                                  % a missing value stays
 for j = 1:numel(cls.records)
     if isempty(cls.rx{j})
         continue
@@ -361,20 +449,25 @@ if strncmp(f, '~', 1)
 end
 end
 
-function cls = load_(f)
+function cls = load_(f, base)
 % read, parse, and split a classification file; the file is read on every
 % call, and the parse is cached by path and reused while the bytes of the
-% file are the same
+% file are the same; a relative F is read from the folder BASE if it is
+% not '' (Octave, when the call has left the caller's folder BASE)
 persistent CACHE
 if isempty(CACHE)
     CACHE = containers.Map();
 end
-d = dir(f);
-if ~isfile(f) || numel(d) ~= 1
+g = f;
+if ~isempty(base) && ~abs_(f)
+    g = [base filesep f];
+end
+d = dir(g);
+if ~isfile(g) || numel(d) ~= 1
     fail_('Classification file not found: %s', f);
 end
 key = fullfile(d.folder, d.name);
-[fid, msg] = fopen(f, 'r');
+[fid, msg] = fopen(g, 'r');
 if fid < 0
     fail_('Unable to read %s: %s', f, msg);
 end
@@ -387,19 +480,30 @@ if isKey(CACHE, key)
         return
     end
 end
-% strict UTF-8: native2unicode replaces an invalid sequence with U+FFFD,
-% which does not encode back to the same bytes
-txt = native2unicode(bytes, 'UTF-8');
-b = unicode2native(txt, 'UTF-8');
-if numel(b) ~= numel(bytes) || any(b(:) ~= bytes(:))
-    fail_('Invalid JSON in %s: not valid UTF-8', f);
-end
-if ~isempty(txt) && txt(1) == char(65279)          % byte order mark
-    txt = txt(2:end);
+if is_octave_()
+    % Octave text is UTF-8: the bytes themselves, checked strictly
+    if ~utf8ok_(bytes)
+        fail_('Invalid JSON in %s: not valid UTF-8', f);
+    end
+    txt = char(bytes);
+    if numel(bytes) >= 3 && isequal(bytes(1:3), uint8([239 187 191]))
+        txt = txt(4:end);                          % byte order mark
+    end
+else
+    % strict UTF-8: native2unicode replaces an invalid sequence with
+    % U+FFFD, which does not encode back to the same bytes
+    txt = native2unicode(bytes, 'UTF-8');
+    b = unicode2native(txt, 'UTF-8');
+    if numel(b) ~= numel(bytes) || any(b(:) ~= bytes(:))
+        fail_('Invalid JSON in %s: not valid UTF-8', f);
+    end
+    if ~isempty(txt) && txt(1) == char(65279)      % byte order mark
+        txt = txt(2:end);
+    end
 end
 try
     a = json_read_(txt);
-catch err
+catch err;                                      %#ok<NOSEMI>
     fail_('Invalid JSON in %s: %s', f, err.message);
 end
 if ~iscell(a)
@@ -411,7 +515,24 @@ end
 
 function b = utf8_(s)
 % UTF-8 bytes of a char row vector; an unpaired surrogate, which
-% unicode2native would write as U+FFFD, is an error
+% unicode2native would write as U+FFFD, is an error; in Octave, whose text
+% is UTF-8 already, so is text that is not valid UTF-8 (a lone surrogate
+% is there the three bytes that the JSON reader gives a lone \uD800)
+if is_octave_()
+    u = double(s);
+    if ~utf8ok_(u)
+        k = find(u(1:end - 2) == 237 & u(2:end - 1) > 159 & ...
+                 u(2:end - 1) < 192 & u(3:end) > 127 & u(3:end) < 192, 1);
+        if isempty(k)
+            error('convertu:error', 'text is not valid UTF-8');
+        end
+        error('convertu:error', ...
+              'unpaired surrogate U+%04X cannot be encoded as UTF-8', ...
+              53248 + (u(k + 1) - 128) * 64 + u(k + 2) - 128);
+    end
+    b = uint8(u);
+    return
+end
 u = double(s);
 hi = u >= 55296 & u <= 56319;
 lo = u >= 56320 & u <= 57343;
@@ -423,15 +544,17 @@ end
 b = unicode2native(s, 'UTF-8');
 end
 
-function save_(f, bytes)
-% write BYTES to the file F so that a failure leaves F unchanged: a
+function save_(f, bytes, base)
+% write BYTES to the file F (a relative F from the folder BASE, or from the
+% current folder if BASE is '') so that a failure leaves F unchanged: a
 % symbolic link is followed (target_), and the bytes go to a new temporary
 % file in the folder of the file it reaches (by the real path of that
 % folder), created exclusively (temp_), and owner-only before the first
 % byte if it replaces a file (private_); the file is written, closed,
 % given the permission bits of an existing file, and renamed over it,
-% atomically with Java (move_). An existing file that cannot be written
-% to is refused before. After any failure, the temporary file is removed.
+% atomically with Java and in Octave (move_). An existing file that cannot
+% be written to is refused before. After any failure, the temporary file
+% is removed where possible (errors of the cleanup are not reported).
 % A path in a folder under /dev or /proc (e.g., /dev/stdout or /dev/null)
 % and a named pipe, which cannot be replaced, are written directly, with
 % the same checks. The caller's lastwarn is kept, also after an error.
@@ -443,7 +566,10 @@ back = onCleanup(@() lastwarn(w0, id0));            % also after an error
 jvm = usejava('jvm');
 a = f;
 if ~abs_(a)
-    a = [pwd filesep a];
+    if isempty(base)
+        base = pwd;
+    end
+    a = [base filesep a];
 end
 [t, direct] = target_(f, a, jvm);
 existed = false;
@@ -486,6 +612,8 @@ try
         if isempty(box)
             if existed
                 private_(tmp);                     % before the first byte
+            elseif is_octave_()
+                chmod_(tmp, fresh_());             % mkstemp: owner-only
             end
             [fid, msg] = fopen(tmp, 'w');          % created by temp_
         else
@@ -494,6 +622,11 @@ try
     end
     if fid < 0
         error('convertu:error', '%s', msg);
+    end
+    if is_octave_()
+        % Octave notes also a disabled warning in lastwarn (e.g., of its
+        % own functions on their syntax): only those of writing count
+        lastwarn('');
     end
     k = fwrite(fid, bytes, 'uint8');
     msg = ferror(fid);
@@ -531,7 +664,7 @@ try
         catch
         end
     end
-catch err
+catch err;                                      %#ok<NOSEMI>
     try
         if fid >= 0
             fclose(fid);
@@ -561,20 +694,33 @@ function [t, dev] = target_(f, t, jvm)
 % is true if the folder of the path, as given or after a hop, has a real
 % path under /dev or /proc (e.g., /dev/stdout, /dev/fd/1, or
 % /proc/self/fd/1): such a path is not followed further and is written
-% directly
+% directly. In Octave, a link is followed as with Java, with lstat and
+% readlink
 for hop = 1:41
     dev = devdir_(t, jvm);
     if dev || t(end) == '/' || t(end) == filesep
         return
     end
-    if jvm
+    if is_octave_()
+        [s, err] = lstat(t);
+        if err || ~S_ISLNK(s.mode)
+            return
+        end
+        [u, err, msg] = readlink(t);
+        if err
+            fail_('Unable to write to %s: %s', f, msg);
+        end
+        if ~abs_(u)                                % joined as text
+            u = [t(1:find(t == '/' | t == filesep, 1, 'last')) u];  %#ok<AGROW>
+        end
+    elseif jvm
         try
             p = java.io.File(t).toPath();
             if ~java.nio.file.Files.isSymbolicLink(p)
                 return
             end
             q = java.nio.file.Files.readSymbolicLink(p);
-        catch err
+        catch err;                                      %#ok<NOSEMI>
             fail_('Unable to write to %s: %s', f, reason_(err));
         end
         u = char(q.toString());
@@ -613,14 +759,22 @@ end
 
 function [r, why] = real_(d, jvm)
 % the real path of the folder D, or '' and the reason: with Java, from
-% Path.toRealPath; without Java, the current folder after cd(D)
+% Path.toRealPath; in Octave, from canonicalize_file_name (realpath(3));
+% without Java, the current folder after cd(D)
 r = '';
 why = '';
+if is_octave_()
+    [r, err, why] = canonicalize_file_name(d);
+    if err
+        r = '';
+    end
+    return
+end
 if jvm
     try
         r = char(java.io.File(d).toPath().toRealPath( ...
                  javaArray('java.nio.file.LinkOption', 0)).toString());
-    catch err
+    catch err;                                      %#ok<NOSEMI>
         why = reason_(err);
     end
     return
@@ -645,10 +799,14 @@ end
 function tf = special_(f, t, jvm)
 % true if T exists and is neither a regular file nor a folder, e.g., a
 % named pipe, which cannot be replaced and is written directly; isfile is
-% also true for such a path, so it is told apart with Java; without Java,
-% a path that isfile takes but dir does not list as one file is refused
+% also true for such a path, so it is told apart with Java (in Octave, with
+% stat); without Java, a path that isfile takes but dir does not list as
+% one file is refused
 tf = false;
-if jvm
+if is_octave_()
+    [s, err] = stat(t);
+    tf = ~err && ~S_ISREG(s.mode) && ~S_ISDIR(s.mode);
+elseif jvm
     j = java.io.File(t);
     tf = j.exists() && ~j.isFile() && ~j.isDirectory();
 elseif isfile(t) && numel(dir(t)) ~= 1
@@ -662,18 +820,40 @@ function [tmp, box] = temp_(d, name, jvm)
 % its first 50 characters and RANDOM from tempname, created only if
 % nothing of that name exists (else another name is tried; an existing
 % file is never opened): with Java, by File.createNewFile, with the mode of
-% a new file; without Java, mkdir creates a private folder of that name,
-% BOX (owner-only with filePermissions, R2025a or later), and the
-% temporary file is NAME in it
+% a new file; in Octave, mkstemp creates an owner-only file, and link(2)
+% gives it the name, which fails if the name exists (on a file system
+% without hard links, the file of mkstemp, .NAME.XXXXXX, is kept as it
+% is); without Java, mkdir creates a private folder of that name, BOX
+% (owner-only with filePermissions, R2025a or later), and the temporary
+% file is NAME in it
 box = '';
-h = name(cumsum(~(name >= 56320 & name <= 57343)) <= 50);   % whole pairs
+if is_octave_()
+    h = name(cumsum(name < 128 | name > 191) <= 50);  % whole characters
+else
+    h = name(cumsum(~(name >= 56320 & name <= 57343)) <= 50);   % whole pairs
+end
 for k = 1:100
     [~, r] = fileparts(tempname);
     if k > 1
         r = sprintf('%s_%d', r, k);                % also if tempname repeats
     end
     tmp = fullfile(d, ['.' h '.' r '.tmp']);
-    if jvm
+    if is_octave_()
+        [fid, m, msg] = mkstemp(fullfile(d, ['.' h '.XXXXXX']));
+        if fid < 0
+            error('convertu:error', '%s', msg);
+        end
+        fclose(fid);
+        [err, msg] = link(m, tmp);                 % fails if TMP exists
+        if ~err
+            unlink(m);
+            return
+        elseif ~strcmp(msg, 'File exists')
+            tmp = m;                               % no hard links
+            return
+        end
+        unlink(m);
+    elseif jvm
         if java.io.File(tmp).createNewFile()       % false if it exists
             return
         end
@@ -687,7 +867,7 @@ for k = 1:100
                 if ~isempty(m)
                     chmod_(box, [m(1:3) '------']);
                 end
-            catch err
+            catch err;                                      %#ok<NOSEMI>
                 rmdir(box);
                 rethrow(err);
             end
@@ -703,7 +883,10 @@ end
 
 function private_(f)
 % the new, empty file F made owner-only (rw-------) with Java, before the
-% first byte is written
+% first byte is written (in Octave, mkstemp created it so)
+if is_octave_()
+    return
+end
 j = java.io.File(f);
 if isunix && ~(j.setReadable(false, false) && j.setWritable(false, false) ...
                && j.setReadable(true, true) && j.setWritable(true, true))
@@ -730,9 +913,15 @@ end
 
 function m = mode_(f)
 % the permission bits of the file F as text, e.g., rw-r--r-- ('' without
-% filePermissions, R2025a or later, or on Windows)
+% filePermissions, R2025a or later, or on Windows; in Octave, from stat)
 m = '';
-if exist('filePermissions', 'file')
+if is_octave_()
+    [s, err] = stat(f);
+    if ~err && isunix
+        m = 'rwxrwxrwx';
+        m(~mod(floor(s.mode ./ 2 .^ (8:-1:0)), 2)) = '-';
+    end
+elseif exist('filePermissions', 'file')
     p = filePermissions(f);
     if isa(p, 'matlab.io.UnixPermissions')
         m = 'rwxrwxrwx';
@@ -742,7 +931,16 @@ end
 end
 
 function chmod_(f, m)
-% the permission bits of the file F set to the text M, e.g., rw-------
+% the permission bits of the file F set to the text M, e.g., rw------- (in
+% Octave, which has no chmod function, with chmod(1))
+if is_octave_()
+    [s, out] = system(sprintf('chmod %o %s 2>&1', ...
+                              (m ~= '-') * 2 .^ (8:-1:0)', sh_(f)));
+    if s ~= 0
+        error('convertu:error', '%s', strtrim(out));
+    end
+    return
+end
 p = filePermissions(f);
 k = bits_();
 for i = 1:9
@@ -752,6 +950,21 @@ for i = 1:9
         setPermissions(p, k{i}, m(i) ~= '-');
     end
 end
+end
+
+function q = sh_(f)
+% the path F quoted for sh(1) (Octave, for chmod and mv)
+q = ['''' strrep(f, '''', '''\''''') ''''];
+end
+
+function m = fresh_()
+% the permission bits of a new file as text, 0666 less the umask (Octave,
+% whose umask gives the mask in octal digits, e.g., 22 for 0022)
+u = umask(0);
+umask(u);
+u = mod(floor(u ./ [100, 10, 1]), 10) * [64; 8; 1];
+m = 'rw-rw-rw-';
+m(logical(mod(floor(u ./ 2 .^ (8:-1:0)), 2))) = '-';
 end
 
 function k = bits_()
@@ -765,8 +978,15 @@ function move_(tmp, t, jvm)
 % rename TMP over T: with Java atomically, by rename(2) through
 % File.renameTo on Unix (java.nio would write the name in NFD on macOS),
 % and by Files.move with ATOMIC_MOVE on Windows; without Java by
-% movefile, which is not atomic (T can be missing for a moment)
-if jvm && isunix
+% movefile, which is not atomic (T can be missing for a moment); in Octave
+% atomically by rename(2) through mv(1) (Octave's rename and movefile
+% remove T first, and movefile passes the names in double quotes)
+if is_octave_()
+    [s, out] = system(sprintf('mv -f %s %s 2>&1', sh_(tmp), sh_(t)));
+    if s ~= 0
+        error('convertu:error', '%s', strtrim(out));
+    end
+elseif jvm && isunix
     if ~java.io.File(tmp).renameTo(java.io.File(t))
         error('convertu:error', 'the file could not be renamed');
     end
@@ -835,8 +1055,7 @@ function s = dump_(recs)
 f = {};
 k = cell(size(recs));
 for j = 1:numel(recs)
-    k{j} = matlab.lang.makeUniqueStrings( ...
-               matlab.lang.makeValidName(recs{j}.k));
+    k{j} = fields_(recs{j}.k);
     f = [f, k{j}(~ismember(k{j}, f))];                         %#ok<AGROW>
 end
 c = cell(numel(f), numel(recs));
@@ -861,6 +1080,53 @@ function tf = isnull_(s)
 % a missing element of a cell array: [] or a missing value
 tf = (isnumeric(s) && isempty(s)) || isa(s, 'missing') || ...
      (isstring(s) && isscalar(s) && ismissing(s));
+end
+
+function leave_(p0, d, w0, id0, here)
+% the end of a call in Octave, also after an error: the caller's folder
+% HERE if the call has left it (not '', see shadow_; first, as rmpath
+% cannot remove the current folder), the caller's path (rmpath is faster
+% than path when d was not on it), and lastwarn
+if ~isempty(here)
+    try
+        cd(here);
+    catch
+    end
+end
+if strcmp(p0, d)
+    rmpath(d);
+elseif ~isempty(p0)
+    path(p0);
+end
+lastwarn(w0, id0);
+end
+
+function tf = shadow_(w, d)
+% true if the folder W holds a file NAME.m, NAME.oct, or NAME.mex for a
+% helper NAME.m in the folder D, which Octave would call instead of the
+% helper (it looks in the current folder before the path); the names are
+% read once, and the answer for W is kept while the modification time of
+% W, which a file added, removed, or renamed changes, stays the same and
+% is more than 2 seconds old
+persistent C
+if isempty(C) || ~strcmp(C.d, d)
+    x = dir([d filesep '*.m']);
+    n = regexprep({x.name}, '\.m$', '');
+    C = struct('d', d, 'n', {sort([strcat(n, '.m'), strcat(n, '.oct'), ...
+                                   strcat(n, '.mex')])}, ...
+               'w', '', 't', NaN, 'tf', false);
+end
+[s, err] = stat(w);
+if ~err && strcmp(C.w, w) && s.mtime == C.t
+    tf = C.tf;
+    return
+end
+tf = any(lookup(C.n, readdir(w), 'b'));
+if ~err && time() - s.mtime > 2
+    C.w = w;
+    C.t = s.mtime;
+    C.tf = tf;
+end
 end
 
 function fail_(varargin)
