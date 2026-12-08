@@ -14,7 +14,7 @@ function out = convertu(varargin)
 %   French and ISO 3166-1 alpha-2, alpha-3, or numeric codes into any of
 %   these or into the names in Czech, Russian, or Chinese. It corresponds
 %   to pyconvertu 1.2.0 (Python), rconvertu 1.2.0 (R), ConvertU.jl 1.0.0
-%   (Julia), and Stata's pyconvertu 1.4.2 and cconv 1.1.3. The same
+%   (Julia), and Stata's pyconvertu 1.4.2 and cconv 1.1.2. The same
 %   package runs in GNU Octave 11 (see GNU Octave in convertu.cconv).
 %
 %   Conversion

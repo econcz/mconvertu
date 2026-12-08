@@ -29,7 +29,7 @@ Support for GNU Octave 11 (tested with Octave 11.3), in the same package: one na
 
 ## [1.0.0] – 2026-12-04
 
-The first release: the MATLAB version of the Python package pyconvertu 1.2.0, the R package rconvertu 1.2.0, the Julia package ConvertU.jl 1.0.0, and the Stata commands pyconvertu 1.4.2 and cconv 1.1.3, in base MATLAB (no toolboxes), tested on R2025b and R2026b. The preparation of version 1.0.0 — code, tests, and documentation — was assisted by Claude (Anthropic), an AI assistant.
+The first release: the MATLAB version of the Python package pyconvertu 1.2.0, the R package rconvertu 1.2.0, the Julia package ConvertU.jl 1.0.0, and the Stata commands pyconvertu 1.4.2 and cconv 1.1.2, in base MATLAB (no toolboxes), tested on R2025b and R2026b. The preparation of version 1.0.0 — code, tests, and documentation — was assisted by Claude (Anthropic), an AI assistant.
 
 ### Added
 

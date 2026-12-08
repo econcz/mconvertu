@@ -61,7 +61,7 @@ file = fullfile(fileparts(which('convertu.cconv')), 'classification.json');
 
 % the bundled classification: ISO 3166-1, 250 entries, the same file as
 % the default dictionary of pyconvertu 1.2.0, rconvertu 1.2.0, ConvertU.jl
-% 1.0.0, and Stata's pyconvertu 1.4.2 and cconv 1.1.3
+% 1.0.0, and Stata's pyconvertu 1.4.2 and cconv 1.1.2
 FIELDS = {'iso2', 'iso3', 'isoN', 'name_en', 'name_fr'};
 OUTPUTS = [FIELDS, {'name_ru', 'name_cs', 'name_zh'}];
 KEYS = {'regex', 'iso2', 'iso3', 'isoN', 'name_ru', 'name_cs', ...

@@ -4,7 +4,7 @@
 
 Every input is matched in Unicode normalization form C (NFC) and without leading or trailing whitespace; the first record whose regular expression matches wins, and an input that matches nothing is returned unchanged (see [How Matching Works](#how-matching-works) and [Limitations](#limitations)). The regular expressions are Python `re` patterns, which mconvertu translates for MATLAB's `regexp`, or for GNU Octave's, which is PCRE (see [Regular Expressions](#regular-expressions)).
 
-Version 1.1.0 of mconvertu corresponds to version 1.2.0 of the Python package [pyconvertu](https://github.com/econcz/pyconvertu), version 1.2.0 of the R package [rconvertu](https://cran.r-project.org/package=rconvertu), version 1.0.0 of the Julia package `ConvertU.jl`, and Stata's [`pyconvertu`](https://github.com/econcz/stata-pyconvertu) 1.4.2 and [`cconv`](https://github.com/econcz/stata-cconv) 1.1.3: all six share the bundled classification and give the same results on its codes and English and French names (see [Correspondence with Other Versions](#correspondence-with-other-versions)). mconvertu uses base MATLAB only (no toolboxes) and also runs in GNU Octave 11 ([GNU Octave](#gnu-octave)); the [MATLAB-specific differences](#matlab-specific-differences) are listed below. Changes between versions are listed in [CHANGELOG.md](CHANGELOG.md).
+Version 1.1.0 of mconvertu corresponds to version 1.2.0 of the Python package [pyconvertu](https://github.com/econcz/pyconvertu), version 1.2.0 of the R package [rconvertu](https://cran.r-project.org/package=rconvertu), version 1.0.0 of the Julia package `ConvertU.jl`, and Stata's [`pyconvertu`](https://github.com/econcz/stata-pyconvertu) 1.4.2 and [`cconv`](https://github.com/econcz/stata-cconv) 1.1.2: all six share the bundled classification and give the same results on its codes and English and French names (see [Correspondence with Other Versions](#correspondence-with-other-versions)). mconvertu uses base MATLAB only (no toolboxes) and also runs in GNU Octave 11 ([GNU Octave](#gnu-octave)); the [MATLAB-specific differences](#matlab-specific-differences) are listed below. Changes between versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Contents
 
@@ -692,7 +692,7 @@ On 3,388 inputs converted into each of the eight fields of the bundled classific
 
 ## Correspondence with Other Versions
 
-| Feature | Python (pyconvertu 1.2.0) | R (rconvertu 1.2.0) | Julia (ConvertU.jl 1.0.0) | MATLAB (mconvertu 1.1.0) | Stata (`pyconvertu` 1.4.2 / `cconv` 1.1.3) |
+| Feature | Python (pyconvertu 1.2.0) | R (rconvertu 1.2.0) | Julia (ConvertU.jl 1.0.0) | MATLAB (mconvertu 1.1.0) | Stata (`pyconvertu` 1.4.2 / `cconv` 1.1.2) |
 |---|---|---|---|---|---|
 | convert | `cconv(to=, text=)` | `cconv(to =, text =)` | `cconv(to =, text =)` | `convertu.cconv('to', …, 'text', …)` | `pyconvertu var, to() generate()` / `replace` / `print` (`cconv` alike) |
 | metadata and sources | `info=True` | `info = TRUE` | `info = true` | `'info', true` | `__info` |
@@ -716,7 +716,7 @@ Version 1.1.0 adds GNU Octave 11 (tested with Octave 11.3) in the same package: 
 - Tests (`tests/test_mconvertu.m`, 408 checks): on MATLAB R2025b and R2026b, 338 pass and the 70 checks of the PCRE translation, the dotted and dotless I, and the private folder are skipped; in Octave 11.3, 400 pass and 8 that need string arrays, missing values, MATLAB's `help` listing of the namespace, or `import` are skipped. On 27,104 conversions, Octave gave the results of pyconvertu, rconvertu, and ConvertU.jl.
 - An Octave package (`mconvertu-1.1.0.tar.gz`, attached to the GitHub release) for `pkg install`.
 
-Version 1.0.0 (2026-12-04) was the first release: the MATLAB version of pyconvertu 1.2.0, rconvertu 1.2.0, ConvertU.jl 1.0.0, and Stata's `pyconvertu` 1.4.2 and `cconv` 1.1.3; the full list is in [CHANGELOG.md](CHANGELOG.md).
+Version 1.0.0 (2026-12-04) was the first release: the MATLAB version of pyconvertu 1.2.0, rconvertu 1.2.0, ConvertU.jl 1.0.0, and Stata's `pyconvertu` 1.4.2 and `cconv` 1.1.2; the full list is in [CHANGELOG.md](CHANGELOG.md).
 
 - `convertu.cconv`, its alias `convertu.convertu`, and `convertu.check_classification` in the namespace `convertu`, with the bundled ISO 3166-1 classification of the other versions.
 - Matching in NFC without outer whitespace, with its own NFC (Unicode 16.0 tables, no Java), and a translation of Python `re` patterns for MATLAB's `regexp` (a match that consumes no characters counts, as in Python).
