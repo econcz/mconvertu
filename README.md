@@ -1,5 +1,7 @@
 # mconvertu — From/to Classification Converter for MATLAB
 
+[![View mconvertu on File Exchange](https://www.mathworks.com/matlabcentral/images/matlab-file-exchange.svg)](https://www.mathworks.com/matlabcentral/fileexchange/185412-mconvertu)
+
 **mconvertu** converts text into a target classification with a JSON mapping of regular expressions: e.g., country names in English or French and ISO 3166-1 alpha-2, alpha-3, or numeric codes into any of these or into the names in Czech, Russian, or Chinese. It can also return the mapping and its metadata, validate a classification, and write a classification of your own to a JSON file. The functions are in the namespace `convertu`: `convertu.cconv`, its alias `convertu.convertu`, and `convertu.check_classification`.
 
 Every input is matched in Unicode normalization form C (NFC) and without leading or trailing whitespace; the first record whose regular expression matches wins, and an input that matches nothing is returned unchanged (see [How Matching Works](#how-matching-works) and [Limitations](#limitations)). The regular expressions are Python `re` patterns, which mconvertu translates for MATLAB's `regexp`, or for GNU Octave's, which is PCRE (see [Regular Expressions](#regular-expressions)).
@@ -32,7 +34,9 @@ Version 1.1.0 of mconvertu corresponds to version 1.2.0 of the Python package [p
 
 ## Installation
 
-Download or clone [mconvertu](https://github.com/econcz/mconvertu), then add the folder containing `+convertu` to the MATLAB path:
+In MATLAB, install mconvertu from [File Exchange](https://www.mathworks.com/matlabcentral/fileexchange/185412-mconvertu) (Add-Ons › Get Add-Ons) or open `mconvertu.mltbx` from the [latest release](https://github.com/econcz/mconvertu/releases/latest).
+
+Alternatively, download or clone [mconvertu](https://github.com/econcz/mconvertu), then add the folder containing `+convertu` to the MATLAB path:
 
 ```matlab
 addpath('path/to/mconvertu')
