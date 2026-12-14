@@ -3,6 +3,34 @@
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [1.1.2] – 2026-12-14
+
+- Match supplementary named characters and literal vertical tabs in the
+  Java path. Interpret scopes and single-character captures in Octave
+  without counting assertions, zero repetitions, or ignored spaces.
+
+### Fixed
+
+- MATLAB with Java tests non-ASCII range endpoints in their original code point order. `[K-Å]` excludes `S`, and `[^K-Å]` includes it.
+- In Octave, `^(é{1}?)(?a:\1)$` rejects `éÉ` just like the unquantified capture. In a wholly case-insensitive rule, ASCII-only backreferences also compare non-ASCII letters exactly in captures of variable length.
+- `\B` rejects empty text after trimming in Octave and in MATLAB with Java, consistent with Python 3.12.
+- MATLAB with Java counts supplementary letters and emoji as single characters for `.` and quantifiers. In a class, `\W` excludes Unicode numbers such as `²` and `¼`. Both MATLAB and Octave convert `ſlovakia` to `SVK`.
+- MATLAB with Java honors ASCII and Unicode scopes even without a backreference. `^(?a:k|s)$` rejects long s (`ſ`), while `^(?a:s)s$` accepts `sſ`. A literal `]` at the start of a class and escaped punctuation can serve as range endpoints.
+- MATLAB treats a literal micro sign (`µ`) as a range endpoint, so `[µ-µ]` also matches Greek `Μ` and `μ` in a case-insensitive rule.
+- MATLAB includes special Unicode case partners before negating a range. For example, `^([ι-ϐ])\1$` matches `ββ`, but `^([^ι-ϐ])\1$` does not. A literal `ﬆ` matches `ﬅ`; the backreference still distinguishes the two ligatures.
+- The width of a capture now counts decoded characters. A named character, a supplementary letter or an eight-digit escape counts as one. In Octave, `^(\N{LATIN SMALL LETTER E WITH ACUTE})(?a:\1)$` matches `éé` but not `éÉ`. In MATLAB with Java, a lookbehind can refer to a captured supplementary letter.
+- In a rule with a backreference, MATLAB now matches `s` and `S` in a case-insensitive range containing long s (`ſ`), and `ẞ` against a literal `ß`. The reference still distinguishes `ſ` from `s`.
+- Backreferences distinguish U+0345 from Greek iota, including in lookbehinds and conditionals. The mark remains a nonword character. U+FB05 and U+FB06 also stay distinct.
+- In rules with backreferences, MATLAB recognizes 129 additional case pairs introduced in Unicode 11 through 15, including their membership in word classes.
+- A literal in a rule with a backreference keeps its original meaning. For example, `^(更)\1$` (U+F901) does not match `ſſ` (long s).
+- MATLAB with Java supports a reference to a single character in a lookbehind and tests whether a group participated in a match. A row containing every BMP private-use character and an emoji no longer stops the batch.
+- MATLAB with Java now uses the last iteration of a repeated capture, including `^(i)+\1$` on `iIi`. Backreferences can also use captures in assertions or scoped groups. Supplementary characters no longer cause Java to read past the input in a case-insensitive backreference.
+- MATLAB and Octave compare a capture using the flags at each backreference. The translator checks escaped range endpoints and handles escaped closing parentheses in inline comments.
+- In MATLAB the second caret in `[^^]` is a literal: the class matches any character except `^`, including all four forms of `i`. The translator checks range endpoints and ignores parentheses inside verbose line comments.
+
+- MATLAB now matches `i`, `I`, `İ`, and `ı` case-insensitively, including in classes and ranges, as in pyconvertu and GNU Octave. For example, `Guinea-Bİssau` gives `GNB` instead of `GIN`.
+- In MATLAB and Octave, a case-insensitive backreference compares `İ` like `I` and keeps `ı` distinct. A scoped `(?-i:...)` can still require the exact spelling. The tests now exercise these cases on both runtimes.
+
 ## [1.1.0] – 2026-12-08
 
 Support for GNU Octave 11 (tested with Octave 11.3), in the same package: one namespace `convertu` with the same functions and files for MATLAB and Octave. The code detects the runtime once and differs only where Octave must; in MATLAB, the behavior is that of 1.0.0. The preparation of version 1.1.0 — code, tests, and documentation — was assisted by Claude (Anthropic), an AI assistant.

@@ -16,7 +16,7 @@ function test_mconvertu()
 %   In GNU Octave, which has no string class, no missing values, and no
 %   help listing of a namespace or import, the checks of these are skipped
 %   (counted and listed as skipped), as are the checks of the PCRE
-%   translation of Octave (68 patterns and the dotted and dotless i) in
+%   translation of Octave (68 patterns) in
 %   MATLAB, which keeps its own translation; a call must leave the path
 %   and the current folder as they were in both (also, in Octave, a call
 %   from its own private folder). Text is
@@ -60,8 +60,8 @@ cc = @convertu.cconv;
 file = fullfile(fileparts(which('convertu.cconv')), 'classification.json');
 
 % the bundled classification: ISO 3166-1, 250 entries, the same file as
-% the default dictionary of pyconvertu 1.2.0, rconvertu 1.2.0, ConvertU.jl
-% 1.0.0, and Stata's pyconvertu 1.4.2 and cconv 1.1.2
+% the default dictionary of pyconvertu 1.2.2, rconvertu 1.2.2, ConvertU.jl
+% 1.0.2, and Stata's pyconvertu 1.4.4 and cconv 1.1.4
 FIELDS = {'iso2', 'iso3', 'isoN', 'name_en', 'name_fr'};
 OUTPUTS = [FIELDS, {'name_ru', 'name_cs', 'name_zh'}];
 KEYS = {'regex', 'iso2', 'iso3', 'isoN', 'name_ru', 'name_cs', ...
@@ -346,16 +346,369 @@ if OCT
         y = cc('data', small(py{j, 1}), 'to', 'code', 'text', py{j, 2});
         check(strcmp(y, 'X') == py{j, 3}, ['Octave regex ' py{j, 1}]);
     end
-    % the dotted and dotless i of Turkish, as in Python (MATLAB, as 1.0.0,
-    % returns these texts unchanged)
-    check(isequal(cc('to', 'iso3', 'text', {[u_(304) 'taly'], ...
-          [u_(305) 'taly'], ['F' u_(304) 'NLAND'], [u_(304) 'ndia']}), ...
-          {'ITA', 'ITA', 'FIN', 'IND'}), 'Octave dotted and dotless i');
 else
-    skip('Octave dotted and dotless i', 'the PCRE translation of Octave');
     for j = 1:size(py, 1)
         skip(['Octave regex ' py{j, 1}], 'the PCRE translation of Octave');
     end
+end
+% The same Python case folds in MATLAB and Octave. A missed record can
+% give a different country, e.g., Guinea instead of Guinea-Bissau.
+di = u_(304);
+dl = u_(305);
+check(isequal(cc('to', 'iso3', 'text', {[di 'taly'], [dl 'taly'], ...
+      ['F' di 'NLAND'], [di 'ndia'], ['Guinea-B' di 'ssau'], ...
+      ['Guinea-B' dl 'ssau'], ['Djibouti' u_(775)]}), ...
+      {'ITA', 'ITA', 'FIN', 'IND', 'GNB', 'GNB', 'DJI'}), 'ISO: i');
+city = {'Istanbul', 'istanbul', [di 'stanbul'], [dl 'stanbul'], ...
+        ['I' u_(775) 'stanbul'], ['i' u_(775) 'stanbul']};
+for rx = {'i', di, dl, '[a-z]', '[H-J]', '\N{LATIN SMALL LETTER I}', ...
+          '(?P<initial>i)', '(?-i:(?i:i))'}
+    x = cc('data', small(['^' rx{1} 'stanbul$']), 'to', 'code', ...
+           'text', city);
+    check(isequal(x, {'X', 'X', 'X', 'X', 'X', city{6}}), rx{1});
+end
+check(isequal(cc('data', small('^[^i]stanbul$'), 'to', 'code', ...
+      'text', city), city), 'negated i');
+check(isequal(cc('data', small(['^(?-i:' di ')stanbul$']), ...
+      'to', 'code', 'text', city), ...
+      {city{1}, city{2}, 'X', city{4}, 'X', city{6}}), 'exact i');
+check(isequal(cc('data', small('^(i) \1$'), 'to', 'code', ...
+      'text', {['I ' di], [di ' i'], ['I ' dl], [dl ' ' dl]}), ...
+      {'X', 'X', ['I ' dl], 'X'}), 'backreference to i');
+if OCT || usejava('jvm')
+    for rx = {'^(i)+\1$', '^(?P<n>i)+(?P=n)$'}
+        x = {'ii', 'iIi', 'iiii', ['i' dl dl], [dl 'ii'], ['ii' dl]};
+        check(isequal(cc('data', small(rx{1}), 'to', 'code', 'text', x), ...
+              {'X', 'X', 'X', 'X', 'X', x{6}}), rx{1});
+    end
+    x = {['i' di], ['I' di], [di 'i'], [dl 'i'], [dl dl], 'ii', ...
+         'iI', 'ki', 'kK'};
+    probes = {'^(?#(?a:)(i)\1$',        [1 2 3 5 6 7]; ...
+              '^(?i:(i))\1$',          [1 2 3 5 6 7]; ...
+              '^(?a:(i))\1$',          [1 2 6 7]; ...
+              '^(i)(?a:\1)$',          [5 6 7]; ...
+              '^(?-i:(i))\1$',         [1 6 7]; ...
+              ['^(?-i:(' di '))\1$'],  3; ...
+              '^(i)(?-i:\1)$',         [5 6]; ...
+              '^([k])\1$',             9; ...
+              '^([^k])\1$',            [1 2 3 5 6 7]};
+    for j = 1:size(probes, 1)
+        rx = probes{j, 1};
+        y = cc('data', small(rx), 'to', 'code', 'text', x);
+        check(isequal(find(strcmp(y, 'X')), probes{j, 2}), rx);
+    end
+    check(strcmp(cc('data', small('^(?=([iI]))\1$'), 'to', 'code', ...
+          'text', 'i'), 'X'), 'a reference to a capture in a lookahead');
+    a = u_([55297 56320]);                      % Deseret capital long I
+    b = u_([55297 56360]);                      % its lowercase form
+    face = u_([55357 56832]);
+    % A supplementary letter, emoji or private character takes one place.
+    % The result for each row must be independent of its neighbors.
+    x = {a, 'A', face, [a 'z'], u_(178), u_(188), ...
+         u_([55297 56688]), u_([56192 56320])};
+    probes = {'^.$',                     [1 2 3 5 6 7 8]; ...
+              '^..$',                     4; ...
+              '^[\W]$',                   [3 8]; ...
+              '^[^\W]$',                  [1 2 5 6 7]; ...
+              '(?<=\w)z$',                4; ...
+              '^[\U00010400-\U00010427]$', 1; ...
+              '(?u:^[\W^i]$)',            [3 8]};
+    for j = 1:size(probes, 1)
+        rx = probes{j, 1};
+        y = cc('data', small(rx), 'to', 'code', 'text', x);
+        z = cellfun(@(s) cc('data', small(rx), 'to', 'code', 'text', s), ...
+                    x, 'UniformOutput', false);
+        check(isequal(y, z) && isequal(find(strcmp(y, 'X')), probes{j, 2}), ...
+              ['scalar and batch: ' rx]);
+    end
+    check(strcmp(cc('to', 'iso3', 'text', [u_(383) 'lovakia']), 'SVK'), ...
+          'long s in the bundled classification');
+    x = {'iI', [a b], [a a], [face face], [face b], 'kK'};
+    probes = {'^(.)\1$',              [1 2 3 4 6]; ...
+              '^(\w)\1$',             [1 2 3 6]; ...
+              '^(.)(?-i:\1)$',        [3 4]; ...
+              '^(.)(?a:\1)$',         [1 3 4 6]; ...
+              '^(\U00010400)\1$',     [2 3]};
+    for j = 1:size(probes, 1)
+        rx = probes{j, 1};
+        y = cc('data', small(rx), 'to', 'code', 'text', x);
+        check(isequal(find(strcmp(y, 'X')), probes{j, 2}), ...
+              ['supplementary characters: ' rx]);
+    end
+    check(strcmp(cc('data', small('^([a-z])\1$'), 'to', 'code', ...
+          'text', u_([383 383])), 'X'), 'long s in a range');
+    x = {'Ss', 'sS', u_([383 383]), u_([383 115]), 'KK'};
+    probes = {'^([\u0130-\u017f])\1$',   [1 2 3]; ...
+              '^([^\u0130-\u017f])\1$',  5; ...
+              '^(?a:([\u0130-\u017f]))\1$', 3};
+    for j = 1:size(probes, 1)
+        rx = probes{j, 1};
+        y = cc('data', small(rx), 'to', 'code', 'text', x);
+        check(isequal(find(strcmp(y, 'X')), probes{j, 2}), rx);
+    end
+    x = {u_([7838 223]), u_([223 7838]), u_([7838 7838]), 'SS'};
+    probes = {'^(\xdf)\1$',        [1 2 3]; ...
+              '^([^\u1e9e])\1$',   4; ...
+              '^(?-i:(\xdf))\1$',  2};
+    for j = 1:size(probes, 1)
+        rx = probes{j, 1};
+        y = cc('data', small(rx), 'to', 'code', 'text', x);
+        check(isequal(find(strcmp(y, 'X')), probes{j, 2}), rx);
+    end
+    for cp = [63744 63745]
+        ch = u_(cp);
+        x = {u_([305 305]), u_([383 383]), [ch ch]};
+        for atom = {ch, ['[' ch ']'], sprintf('\\u%04x', cp)}
+            rx = ['^(' atom{1} ')\1$'];
+            y = cc('data', small(rx), 'to', 'code', 'text', x);
+            check(isequal(y, x), 'no alias through an internal spelling');
+        end
+        code = [35912 26356];                   % the NFC forms
+        z = u_(code(cp - 63743));
+        check(strcmp(cc('data', small(['^(' z ')\1$']), 'to', 'code', ...
+              'text', [ch z]), 'X'), 'normalize the subject only');
+    end
+    x = {u_([931 962]), u_([181 924]), u_([962 962]), u_([931 963])};
+    y = cc('data', small('^(.)\1$'), 'to', 'code', 'text', x);
+    check(isequal(y, {x{1}, x{2}, 'X', 'X'}), 'simple lowercase reference');
+    mark = u_([837 837]);
+    x = {['i' di], [di 'i'], u_([383 115]), u_([837 921]), u_([921 837]), ...
+         u_([837 953]), u_([953 837]), u_([64261 64262]), u_([64262 64261]), ...
+         u_([921 953]), u_([64261 64261]), u_([64262 64262]), mark};
+    sigma = u_(963);
+    for p = {'^(.)\1$', '^(.)(?<=\1)\1$', '^(.)(?(1)\1|b)$', ...
+             ['^(?P<' sigma '>.)(?P=' sigma ')$']}
+        y = cc('data', small(p{1}), 'to', 'code', 'text', x);
+        check(isequal(find(strcmp(y, 'X')), [1 2 10:13]), p{1});
+    end
+    for p = {'^(\W)\1\bA$', '^([^\w])\1\bA$', '^(\u0345)\1\bA$'}
+        y = cc('data', small(p{1}), 'to', 'code', 'text', [mark 'A']);
+        check(strcmp(y, 'X'), p{1});
+    end
+    y = cc('data', small('^([\u0340])\1$'), 'to', 'code', 'text', mark);
+    check(strcmp(y, mark), 'the mark is not its internal spelling');
+    y = cc('data', small('^(\351)(?a:\1)$'), 'to', 'code', ...
+           'text', {u_([233 233]), u_([233 201])});
+    check(isequal(y, {'X', u_([233 201])}), 'octal atom in ASCII reference');
+    for atom = {'\N{LATIN SMALL LETTER E WITH ACUTE}', '\U000000e9', ...
+                '\xe9', '(?:\u00e9|a){1}', '(?i:(?:\u00e9|a)){1,1}'}
+        x = {u_([233 233]), u_([233 201]), u_([201 201]), u_([201 233])};
+        for p = {['^(' atom{1} ')(?a:\1)$'], ...
+                 ['^(?P<n>' atom{1} ')(?a:(?P=n))$']}
+            y = cc('data', small(p{1}), 'to', 'code', 'text', x);
+            check(isequal(y, {'X', x{2}, 'X', x{4}}), p{1});
+        end
+    end
+    for atom = {'\N{LATIN SMALL LETTER E WITH ACUTE}', ...
+                u_([55297 56688]), '\U00010570'}
+        p = ['^(' atom{1} ')(?<=\1)\1$'];
+        x = {u_([233 233]), u_([55297 56688 55297 56688])};
+        y = cc('data', small(p), 'to', 'code', 'text', x);
+        check(isequal(strcmp(y, 'X'), [1 0] == (atom{1}(2) == 'N')), p);
+    end
+    e = u_(233);
+    E = u_(201);
+    x = {[e e], [e E], [E E], [E e]};
+    if OCT
+        for p = {'^(.+)(?a:\1)[(?-i]?$', '^(.+)(?a:\1)[(?@-i]?$', ...
+                 '^(?-i:((?=\xe9){1}\xe9))(?a:\1)$', ...
+                 '(?x)^(?-i:(\xe9 ))(?a:\1)$', '^(?-i:(.x{0}))(?a:\1)$', ...
+                 '^(?-i:(x{0}.))(?a:\1)$', '^(?-i:((?:.|x{0}.)))(?a:\1)$'}
+            z = cc('data', small(p{1}), 'to', 'code', 'text', x(1:2));
+            check(isequal(z, {'X', x{2}}), p{1});
+        end
+    else
+        hi = u_([55297 56320]);
+        lo = u_([55297 56360]);
+        other = u_([55297 56321]);
+        for atom = {'\N{DESERET CAPITAL LETTER LONG I}', '\U00010400', hi}
+            for p = {['^' atom{1} '$'], ['^[' atom{1} ']$']}
+                z = cc('data', small(p{1}), 'to', 'code', ...
+                       'text', {hi, lo, other});
+                check(isequal(z, {'X', 'X', other}), p{1});
+            end
+            p = ['^(' atom{1} ')(?a:\1)$'];
+            z = cc('data', small(p), 'to', 'code', ...
+                   'text', {[hi hi], [hi lo], [lo lo]});
+            check(isequal(z, {'X', [hi lo], 'X'}), p);
+        end
+    end
+    for p = {'^x\vy$', '^x(?a:\v)y$', '^x(?u:\v)y$', '^x(?a:[\v])y$'}
+        controls = {u_([120 11 121]), u_([120 12 121]), u_([120 133 121])};
+        z = cc('data', small(p{1}), 'to', 'code', 'text', controls);
+        check(isequal(z, [{'X'} controls(2:3)]), p{1});
+    end
+    for suffix = {'{1}?', '{1}+', '{01}', '{01,001}?', '{,1}', '+?'}
+        p = ['^(' e suffix{1} ')(?a:\1)$'];
+        y = cc('data', small(p), 'to', 'code', 'text', x);
+        check(isequal(y, {'X', x{2}, 'X', x{4}}), p);
+    end
+    for atom = {'(?=\xe9)\xe9', '(?>\xe9)', '(?P<inner>\xe9)', ...
+                '(?:\xe9|ab)', '(?-i:\xe9|\xc9){01}?', '(?=(?-i:.))\xe9'}
+        p = ['^(' atom{1} ')(?a:\1)$'];
+        y = cc('data', small(p), 'to', 'code', 'text', x);
+        check(isequal(y, {'X', x{2}, 'X', x{4}}), p);
+    end
+    p = '^(?P<n>.+)(?a:(?P=n))$';
+    x = {['a' e 'A' e], ['a' e 'A' E], 'Ii', ['i' di], [e 'A' e 'a']};
+    y = cc('data', small(p), 'to', 'code', 'text', x);
+    check(isequal(y, {'X', x{2}, 'X', x{4}, 'X'}), 'mixed ASCII reference');
+    y = cc('data', small('^(?-i:(A))(?a:\1)(?-i:\1)$'), 'to', 'code', ...
+           'text', {'AaA', 'Aaa', 'aAA'});
+    check(isequal(y, {'X', 'Aaa', 'aAA'}), 'case outside the ASCII scope');
+    for p = {'^\B', '^(?a:\B)'}
+        y = cc('data', small(p{1}), 'to', 'code', 'text', {'', ' ', '!', 'a'});
+        check(isequal(y, {'', ' ', 'X', 'a'}), p{1});
+    end
+    for span = {u_([8490 45 8491]), '\u212a-\u212b'}
+        x = {'S', 's', 'K', 'k', u_(197), u_(229), u_(230), u_(837)};
+        for neg = {false, true}
+            head = '[';
+            if neg{1}
+                head = '[^';
+            end
+            p = ['^' head span{1} ']$'];
+            y = cc('data', small(p), 'to', 'code', 'text', x);
+            check(isequal(strcmp(y, 'X'), logical([0 0 1 1 1 1 0 0]) ...
+                          ~= neg{1}), p);
+        end
+    end
+    for p = {'^[\u212b-\u212c]$', '^[\w\u212b-\u212c]$'}
+        x = {u_(837), u_(769), u_(197), u_(230)};
+        y = cc('data', small(p{1}), 'to', 'code', 'text', x);
+        check(isequal(strcmp(y, 'X'), [false false true any(p{1} == 'w')]), ...
+              p{1});
+    end
+    for p = {'^([\u03b9-\u03d0])\1$', '^([^\u03b9-\u03d0])\1$'}
+        x = {u_([946 946]), u_([914 946]), u_([976 946]), 'aa'};
+        y = cc('data', small(p{1}), 'to', 'code', 'text', x);
+        pos = ~any(p{1}(2:end) == '^');
+        check(isequal(strcmp(y, 'X'), [pos pos false ~pos]), p{1});
+    end
+    x = {u_([924 924]), u_([956 924]), u_([181 181]), u_([181 956]), 'aa'};
+    for r = {u_([180 45 181]), u_([181 45 182]), u_([181 45 181]), ...
+             ['^' u_([180 45 181])]}
+        p = ['^([' r{1} '])\1$'];
+        y = cc('data', small(p), 'to', 'code', 'text', x);
+        pos = r{1}(1) ~= '^';
+        check(isequal(strcmp(y, 'X'), [pos pos pos false ~pos]), p);
+    end
+    p = ['^[' u_([180 45 181]) ']X$'];
+    y = cc('data', small(p), 'to', 'code', ...
+           'text', {[u_(924) 'X'], [u_(956) 'X'], 'aX'});
+    check(isequal(y, {'X', 'X', 'aX'}), 'micro sign as a range endpoint');
+    x = {'a', ['  ' u_([55357 56832 57344]) '  '], 'ii'};
+    y = cc('data', small('(?)'), 'to', 'code', 'text', x);
+    check(isequal(y, x), 'empty flags cannot win on a supplementary row');
+    x = {'K', 'k', 'S', 's', u_(383), u_(8490)};
+    for p = {'^(?a:k|s)$', '^(?ia:[ks])$', '^(?a:(?u:s)|k)$'}
+        y = cc('data', small(p{1}), 'to', 'code', 'text', x);
+        hit = [true true true true any(p{1} == 'u') true];
+        check(isequal(strcmp(y, 'X'), hit), p{1});
+    end
+    p = '^(?a:s)s$';
+    x = {['s' u_(383)], [u_(383) 's'], 'SS'};
+    y = cc('data', small(p), 'to', 'code', 'text', x);
+    check(isequal(y, {'X', x{2}, 'X'}), 'ASCII scope ends before long s');
+    ranges = {'^[]-i]$', '^[!-\\]$', '^[\\-i]$', '^[--\]]$', '^[\^-i]$'};
+    digit = [false true false true false];
+    for j = 1:numel(ranges)
+        y = cc('data', small(ranges{j}), 'to', 'code', 'text', ...
+               {di, dl, '0'});
+        check(isequal(strcmp(y, 'X'), [true true digit(j)]), ranges{j});
+    end
+    if ~OCT
+        y = cc('data', small('^(?a:\B)$'), 'to', 'code', ...
+               'text', {'', ' ', 'a'});
+        check(isequal(y, {'', ' ', 'a'}), 'empty input is not a nonboundary');
+    end
+    x = {u_([64261 64261]), u_([64262 64262]), u_([64261 64262])};
+    for p = {'^(\ufb06)\1$', '^(\ufb05)\1$'}
+        y = cc('data', small(p{1}), 'to', 'code', 'text', x);
+        check(isequal(y, {'X', 'X', x{3}}), p{1});
+    end
+    x = {u_([921 921]), u_([953 921]), u_([837 837]), 'aa'};
+    for p = {'^([\u0340-\u0345])\1$', '^([^\u0340-\u0345])\1$'}
+        y = cc('data', small(p{1}), 'to', 'code', 'text', x);
+        check(isequal(strcmp(y, 'X'), [1 1 1 0] == (p{1}(4) ~= '^')), p{1});
+    end
+    check(strcmp(cc('data', small('^[\u0344-\u0345](a)\1$'), 'to', ...
+          'code', 'text', [u_(953) 'aa']), 'X'), 'a range before a capture');
+    check(strcmp(cc('data', small('^(?-i:[\u03b9-\u03d0])(a)\1$'), ...
+          'to', 'code', 'text', [u_(946) 'aa']), [u_(946) 'aa']), ...
+          'an exact range stays exact');
+    x = {u_([4304 7312]), u_([7312 4304]), u_([7312 7312]), ...
+         u_([55297 56688 55297 56727]), u_([42949 642])};
+    for p = {'^(\w)\1$', '^(.)(?<=\1)\1$', '^(.)(?(1)\1|b)$', ...
+             '^([\w])\1$', '^([^\W])\1$'}
+        y = cc('data', small(p{1}), 'to', 'code', 'text', x);
+        check(all(strcmp(y, 'X')), 'case pairs added in Unicode 11-15');
+    end
+    for p = {'^([\W])\1$', '^([^\w])\1$'}
+        y = cc('data', small(p{1}), 'to', 'code', 'text', [x {mark}]);
+        check(isequal(y, [x {'X'}]), 'only the combining mark is a nonword');
+    end
+    x = u_([8255 8255]);
+    check(strcmp(cc('data', small('^([^\W])\1$'), 'to', 'code', ...
+          'text', x), x), 'connector punctuation is not a Python word');
+    check(strcmp(cc('data', small('^([\W^])\1$'), 'to', 'code', ...
+          'text', '^^'), 'X'), 'a caret after a nonword escape');
+    for atom = {['[i' a '-' u_([55297 56359]) ']'], '[i\U00010400]'}
+        y = cc('data', small(['^(' atom{1} ')\1$']), 'to', 'code', ...
+               'text', {['i' di], [a b], 'zz'});
+        check(isequal(y, {'X', 'X', 'zz'}), 'supplementary class endpoint');
+    end
+    if OCT
+        x = {'a', 'I', di, dl};
+        for atom = {'[a-z]', '[^a-z]'}
+            y = cc('data', small(['^(?a:' atom{1} ')$']), 'to', 'code', ...
+                   'text', x);
+            check(isequal(strcmp(y, 'X'), [1 1 0 0] ~= (atom{1}(2) == '^')), ...
+                  'ASCII class and its complement');
+        end
+    end
+    for rx = {'^(.{1})(?a:\1)$', '^((?:.))(?a:\1)$'}
+        x = {u_([233 201]), u_([233 233]), 'Ii'};
+        y = cc('data', small(rx{1}), 'to', 'code', 'text', x);
+        check(isequal(y, {x{1}, 'X', 'X'}), rx{1});
+    end
+    if ~OCT
+        y = cc('data', small('^(.)(?<=\1)\1$'), 'to', 'code', ...
+               'text', {'ii', 'ab', 'AA'});
+        check(isequal(y, {'X', 'ab', 'X'}), 'reference in lookbehind');
+        y = cc('data', small('^(?:(i)|a)(?(1)\1|a)$'), 'to', 'code', ...
+               'text', {'ii', 'ia', 'ai', 'aa'});
+        check(isequal(y, {'X', 'ia', 'ai', 'X'}), 'participating group');
+        for long = {[face char(57344:63743)], [char(57344:63743) face]}
+            y = cc('data', small('^(.)\1$'), 'to', 'code', ...
+                   'text', {'ii', long{1}, 'kk'});
+            check(isequal(y, {'X', long{1}, 'X'}), 'full private-use area');
+        end
+    end
+end
+% A literal ^ after a negator stays literal in the case-folding probe.
+chars = {'^', 'a', 'i', 'I', di, dl};
+for rx = {'^[^^]$', '^[^\^]$', '^(?-i:[^^])$', '^[^^-]$'}
+    data = small(rx{1});
+    check(isequal(cc('data', data, 'to', 'code', 'text', chars), ...
+          {'^', 'X', 'X', 'X', 'X', 'X'}), rx{1});
+end
+check(strcmp(cc('data', small('^[^^]$'), 'to', 'code', 'text', 'i'), ...
+      'X'), 'a scalar and a literal caret');
+check(isequal(cc('data', small('^[\^i]$'), 'to', 'code', 'text', chars), ...
+      {'X', 'a', 'X', 'X', 'X', 'X'}), 'positive caret class');
+for rx = {'[z-a]', '[\W-i]', '[i-\s]', '[\x7a-a]', '[z-\x61]'}
+    check(isequal(cc('data', small(rx{1}), 'to', 'code', 'text', chars), ...
+          chars), ['invalid range ' rx{1}]);
+end
+for note = {'# )', '#)(', '# [ (?i:'}
+    rx = ['(?x)^(?-i:' note{1} char(10) 'i)$'];
+    check(isequal(cc('data', small(rx), 'to', 'code', 'text', chars), ...
+          {'^', 'a', 'X', 'I', di, dl}), ['comment ' note{1}]);
+end
+for rx = {'(?x)^\#i$', '(?x)^[#]i$', '^(?x:(?-x:#)i)$'}
+    check(strcmp(cc('data', small(rx{1}), 'to', 'code', ...
+          'text', ['#' di]), 'X'), rx{1});
 end
 % a call leaves the path as it was, also after an error (in Octave, each
 % call puts +convertu/private at the front of the path for the call only)

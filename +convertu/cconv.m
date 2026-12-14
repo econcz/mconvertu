@@ -158,12 +158,17 @@ function out = cconv(varargin)
 %   README). The bundled file read with 'info' and 'dump' is written back
 %   byte for byte.
 %
+%   In both MATLAB and GNU Octave, ^istanbul$ in a custom classification
+%   matches I, i, U+0130, and U+0131 as the first letter. Use (?-i:...)
+%   for an exact spelling, e.g., ^(?-i:İ)stanbul$ for the dotted capital.
+%   The bundled country classification has no city rule.
+%
 %   GNU Octave:
 %
-%   The same functions run in GNU Octave 11 (tested with 11.3). On 27,104
-%   conversions with the bundled classification, Octave gave the results
-%   of pyconvertu; MATLAB, as in 1.0.0, differs on a few names, e.g.,
-%   ſlovakia and İtaly (see GNU Octave in the README). Octave text is
+%   The same functions run in GNU Octave 11 (tested with 11.3). Both
+%   MATLAB and Octave now convert ſlovakia (with a long s) to SVK. See
+%   GNU Octave in the README for the comparison with version 1.1.0.
+%   Octave text is
 %   UTF-8, so mconvertu reads it as code points there: '.' and quantifiers
 %   take a character above U+FFFF as one character, as in Python. Octave
 %   has no string arrays and no missing text values (TEXT is a char row
@@ -359,6 +364,12 @@ end
 val = cell(size(items));
 hit = false(size(items));
 hit(skip) = true;                                  % a missing value stays
+% Native regexp counts the two UTF-16 units of a supplementary character
+% separately. Use the scalar translation for those rows only.
+wide = false(size(items));
+if ~OCT && usejava('jvm')
+    wide(~skip) = cellfun(@(s) any(s >= 55296 & s <= 56319), t(~skip));
+end
 for j = 1:numel(cls.records)
     if isempty(cls.rx{j})
         continue
@@ -372,10 +383,57 @@ for j = 1:numel(cls.records)
     if isempty(left)
         break
     end
+    % A backreference compares the captured spelling using the flags
+    % at the reference. Recode a copy only, leaving t for later rules.
+    x = t(left);
+    a = cls.alphabet{j};
+    m = false(size(x));
+    native = true(size(x));
+    if ~isempty(a) || any(wide(left))
+        take = 1:numel(x);
+        if isempty(a)
+            take = reshape(find(wide(left)), 1, []);
+        end
+        for k = take
+            cp = cps_(x{k});
+            table = a;
+            rx = cls.rx{j};
+            extra = [];
+            if ~OCT && any(cp > 127)
+                % Java's CIBackRef counts UTF-16 units but advances by
+                % code point. Also supply case pairs missing from Java 11.
+                extra = compact_(cp);
+            end
+            if ~isempty(extra)
+                src = r.v(strcmp(r.k, 'regex'));
+                try
+                    [q, table] = py2mat_(src{1}, true, extra);
+                    rx = java.util.regex.Pattern.compile(['(?dUiu)' q]);
+                catch err
+                    if ~isempty(a)
+                        rethrow(err);
+                    end
+                    continue                      % native-only construct
+                end
+            elseif isempty(a)
+                continue                          % unpaired surrogate
+            end
+            [found, pos] = ismember(cp, table(1, :));
+            cp(found) = table(2, pos(found));
+            x{k} = chr_(cp);
+            if ~OCT
+                matcher = rx.matcher(java.lang.String(x{k}));
+                m(k) = matcher.find();
+                native(k) = false;
+            end
+        end
+    end
     % an empty match, e.g., of (?=a), counts, as in Python
-    m = ~cellfun('isempty', regexp(t(left), cls.rx{j}, 'start', 'once', ...
-                                   'ignorecase', 'dotexceptnewline', ...
-                                   'emptymatch'));
+    if any(native(:))
+        y = regexp(x(native), cls.rx{j}, 'start', 'once', 'ignorecase', ...
+                   'dotexceptnewline', 'emptymatch');
+        m(native) = ~cellfun('isempty', y);
+    end
     hit(left(m)) = true;
     val(left(m)) = {to_public_(v{end})};
 end
@@ -395,6 +453,92 @@ switch kind
         for i = find(put(:))'
             out(i) = string(res{i});
         end
+end
+end
+
+function a = compact_(cp)
+% MATLAB with Java only. Choose unused BMP spellings per subject. Retain
+% word boundaries, distinct case and the case pairs of the original text.
+% Java 11 uses Unicode 10. Supply the additional one-to-one case pairs
+% through Unicode 15 (Georgian, Glagolitic, Latin, Vithkuqi and Medefaidrin).
+persistent partner
+if isempty(partner)
+    georgian = [7312:7354 7357:7359];
+    latin = [42936:2:42946 42951 42953 42960 42966 42968 42997];
+    vithkuqi = [66928:66938 66940:66954 66956:66962 66964:66965];
+    upper = [georgian 11311 latin 42948:42950 vithkuqi 93760:93791];
+    small = [georgian-3008 11359 latin+1 42900 642 7566 ...
+             vithkuqi+39 93792:93823];
+    partner = zeros(1, max(small) + 1);
+    partner(upper + 1) = small;
+    partner(small + 1) = upper;
+end
+extra = cp > 65535;
+known = cp < numel(partner);
+extra(known) = extra(known) | partner(cp(known) + 1) ~= 0;
+keys = unique(cp(extra));
+if isempty(keys)
+    a = [];
+    return
+end
+lower = zeros(size(keys));
+word = false(size(keys));
+peer = zeros(size(keys));
+for j = 1:numel(keys)
+    if keys(j) < numel(partner)
+        peer(j) = partner(keys(j) + 1);
+    end
+    if peer(j)
+        % Only equality of the two keys matters here, not their order.
+        lower(j) = min(keys(j), peer(j));
+        word(j) = true;
+        continue
+    end
+    c = int32(keys(j));
+    lower(j) = double(java.lang.Character.toLowerCase(c));
+    kind = java.lang.Character.getType(c);
+    word(j) = any(kind == [1:5 9:11]);           % letters and numbers
+end
+% Prefer private-use characters for nonwords. A subject can use the
+% entire block. Braille, box drawing and other caseless symbols are also
+% nonwords. Exclude every original character before assigning any code.
+pool = {[57344:63743 10240:10495 9472:10175 8592:8959], 19968:40908};
+next = [1 1];
+taken = false(1, 65536);
+taken(cp(cp <= 65535) + 1) = true;
+a = [keys; zeros(size(keys)); peer];
+u = 192;
+for j = 1:numel(keys)
+    if a(2, j)
+        continue
+    end
+    pair = find(lower == lower(j));
+    if numel(pair) == 2
+        % Use a non-ASCII pair so (?a:...) compares the spellings exactly.
+        while true
+            u = u + 1;
+            if u > 65535
+                fail_('too many distinct case pairs for a backreference');
+            end
+            v = double(java.lang.Character.toLowerCase(int32(u)));
+            if v ~= u && v > 127 && ~any(taken([u v] + 1)) && ...
+                    java.lang.Character.toUpperCase(int32(v)) == u
+                break
+            end
+        end
+        a(2, pair) = [u v];
+        taken([u v] + 1) = true;
+    else
+        k = 1 + word(j);
+        while next(k) <= numel(pool{k}) && taken(pool{k}(next(k)) + 1)
+            next(k) = next(k) + 1;
+        end
+        if next(k) > numel(pool{k})
+            fail_('too many distinct characters for a backreference');
+        end
+        a(2, j) = pool{k}(next(k));
+        next(k) = next(k) + 1;
+    end
 end
 end
 

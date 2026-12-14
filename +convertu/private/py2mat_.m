@@ -1,4 +1,4 @@
-function q = py2mat_(p)
+function [q, alphabet] = py2mat_(p, refs, wide, lowerA)
 % PY2MAT_ Translate a Python `re` pattern into a MATLAB REGEXP pattern.
 %   Q = PY2MAT_(P) rewrites the constructs that MATLAB reads differently:
 %   - \xhh (exactly two hex digits; MATLAB would also read \xe9c as one
@@ -12,7 +12,13 @@ function q = py2mat_(p)
 %     extended;
 %   - \< and \> (word boundaries in MATLAB, literal in Python) -> < and >;
 %   - (?P<name>...), (?P=name), and (?#...) -> (?<name>...), \k<name>, and
-%     nothing.
+%     nothing;
+%   - expand special Unicode case families in literals, classes and ranges.
+%     A scoped (?-i:...) keeps the spelling.
+%   For backreferences, ALPHABET maps the matching copy to a reversible
+%   spelling. In MATLAB with Java, explicit ASCII and Unicode flags also
+%   use this translation. Q then uses java.util.regex.Pattern:
+%   unlike REGEXP it remembers the last iteration of a repeated capture.
 %   A pattern that Python rejects is rejected (an error is thrown):
 %   unknown escapes of ASCII letters, \p{...}, and (?@...) and (??...),
 %   which MATLAB would run as code.
@@ -32,11 +38,8 @@ function q = py2mat_(p)
 %     condition of (?(name)yes|no) -> (?(1)yes|no);
 %   - the ASCII flag, (?a) or (?a:...), selects PCRE's own (ASCII) \w, \d,
 %     and \s, also in \b and \B, and the flags a, u, and x are removed;
-%   - while the case is ignored and the ASCII flag is off, a literal i, I,
-%     U+0130, or U+0131 -> [i\x{130}\x{131}], and a class that holds one
-%     of them, kept as written, -> (?:[...]|[i\x{130}\x{131}]), or
-%     (?:(?![i\x{130}\x{131}])[^...]) if negated: Python's case folding
-%     treats the four as one letter, PCRE only i and I;
+%   - with the ASCII flag on, the four forms of i stay separate except
+%     for the ASCII pair;
 %   - in verbose mode, (?x) or (?x:...), whitespace and comments outside
 %     [...] are removed, as Python reads them (a \ in a comment, also in
 %     (?#...), takes the next character, also a line end or a ), with
@@ -64,8 +67,48 @@ function q = py2mat_(p)
 %   width 0 in Python, is rejected. Under the ASCII flag, case folding
 %   stays that of Unicode ((?ai)é matches É, not in Python), and \B
 %   matches an empty text, as in Python 3.14 and later (not 3.13 and
-%   earlier); a back reference compares case by PCRE2's folds.
+%   earlier).
+if nargin < 2
+    refs = false;
+end
+if nargin < 3
+    wide = [];
+end
 pcre = is_octave_();
+jvm = refs && ~pcre;
+% In an entirely caseless rule, compare ASCII references exactly on a
+% matching copy with just A-Z lowered. Preserve the subject spelling if
+% even one group switches off ignore-case.
+% The first pass sees the entire rule before it dispatches the PCRE
+% reference pass. Only a parsed flag header can disable ASCII lowering.
+if nargin < 4
+    lowerA = false;
+end
+exactScope = false;
+useLower = false;
+% Java has no conditional groups. When needed, capture an empty marker
+% inside each capture so a conditional can test participation, not text.
+markers = jvm && ~isempty(strfind(p, '(?('));                    %#ok<STREMP>
+forms = {'i', 'I', chr_(304), chr_(305)};
+allI = '[iI\x{130}\x{131}]';
+ref = false;
+wideClass = false;
+alphabet = [];
+if refs
+    % Case-insensitive references equate i, I and U+0130, as both
+    % engines equate k, K and the Kelvin sign. Python compares simple
+    % lowercase forms: long s, final sigma, etc. must not fold further.
+    % Only the subject is in NFC; guard literal pattern spellings too.
+    % Keep U+FB05 distinct from U+FB06. Use another nonword mark for
+    % U+0345 so that \w and \b still see a mark, not a letter.
+    variants = [305 383 962 181 976 977 981 982 1008 1009 1013 ...
+                7296:7304 7835 64261];
+    alphabet = [105 73  304 75 107 837 variants; ...
+                107 75 8490 73 105 832 63744 + (0:numel(variants) - 1)];
+    if ~isempty(wide)
+        alphabet = [alphabet wide(1:2, :)];
+    end
+end
 W = ['\w' ...
      '\x{b2}-\x{b3}\x{b9}\x{bc}-\x{be}\x{9f4}-\x{9f9}\x{b72}-\x{b77}' ...
      '\x{bf0}-\x{bf2}\x{c78}-\x{c7e}\x{d58}-\x{d5e}\x{d70}-\x{d78}' ...
@@ -79,8 +122,14 @@ W = ['\w' ...
      '\x{32b1}-\x{32bf}\x{a6e6}-\x{a6ef}\x{a7cb}-\x{a7cd}' ...
      '\x{a7da}-\x{a7dc}\x{a830}-\x{a835}'];
 S = '\s\x{1c}-\x{1f}';
-if pcre
+if pcre || jvm
     W = '\p{L}\p{N}_';
+    if jvm && ~isempty(wide) && any(wide(3, :))
+        % Class membership is tested before recoding. Include both
+        % spellings even if Java knows only one and the text has one.
+        pair = wide([1 3], wide(3, :) ~= 0);
+        W = [W sprintf('\\x{%x}', unique(pair))];
+    end
     S = ['\x{9}-\x{d}\x{1c}-\x{20}\x{85}\x{a0}\x{1680}\x{2000}-\x{200a}' ...
          '\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}'];
 end
@@ -92,14 +141,19 @@ i = 1;
 cls = false;                                    % inside [...]
 k0 = 0;                                         % the token of its [
 neg = false;                                    % [^...]
+extra = [];                                     % case partners inside [...]
 nW = false;                                     % \W in it (PCRE)
 nS = false;                                     % \S in it (PCRE)
 names = {};                                     % of the groups (PCRE)
 g = 0;                                          % groups so far (PCRE)
 lb = zeros(1, 0);                               % open groups: 1 lookbehind,
 gs = zeros(1, 0);                               % 2 lookahead; number or 0;
-as = false(0, 3);                               % the flags outside (PCRE)
+as = false(0, 3);                               % the flags outside
 gc = false(1, 0);                               % groups closed (PCRE)
+one = false(1, 0);                              % single-character captures
+width = [];                                     % current branch
+lastWidth = [];                                 % atom a quantifier binds to
+branches = [];                                  % previous alternatives
 asc = false;                                    % the ASCII flag (PCRE)
 cref = 0;                                       % highest (?(n) (PCRE)
 ci = 0;                                         % last item of [...]: 1 a
@@ -108,15 +162,15 @@ qp = false;                                     % last token {m,n} (PCRE)
 ap = false;                                     % last token an anchor (PCRE)
 gf = true;                                      % global flags allowed (PCRE)
 lbg = 0;                                        % first group of a lookbehind
-vb = false;                                     % verbose, (?x) (PCRE)
-ic = true;                                      % case ignored (PCRE)
+vb = false;                                     % verbose, (?x)
+ic = true;                                      % case ignored
 ga = '';                                        % global a and u (PCRE)
 rq = false;                                     % last token a quantifier,
 op = false;                                     % last token (, and ignored
 gp = false;                                     % text since then (PCRE)
 while i <= n
     c = p(i);
-    if pcre && vb && ~cls && any(c == [9:13 32 35])
+    if vb && ~cls && any(c == [9:13 32 35])
         % verbose: whitespace and comments to the end of the line are
         % skipped; as in Python, they separate tokens (below), and a \ in
         % a comment takes the next character, also a line end, with it
@@ -134,6 +188,8 @@ while i <= n
         continue
     end
     wc = cls;
+    depth = numel(gs);
+    step = 1;                                   % one decoded atom
     it = 0;                                     % this item of [...]
     qn = false;
     an = false;
@@ -163,7 +219,7 @@ while i <= n
         it = 1 + any(d == 'wWsSdD');
         an = ~cls && any(d == 'bBAZ');
         ww = w;
-        if pcre && asc
+        if (pcre || jvm) && asc
             ww = '\w';                % the ASCII flag: PCRE's own classes
         end
         switch d
@@ -172,7 +228,12 @@ while i <= n
             case 'u'
                 [t, i] = hex_(p, i, 4, cls);
             case 'U'
-                [t, i] = hex_(p, i, 8, cls);
+                % A later reference may select Java. Defer the native
+                % restriction until we have read the complete pattern.
+                [t, i] = hex_(p, i, 8, cls, jvm || (cls && ~pcre));
+                if cls && ~pcre && endpoint_(t) > 65535
+                    wideClass = true;
+                end
             case 'N'
                 if i > n || p(i) ~= '{'
                     bad_('\N must be followed by {name}');
@@ -181,7 +242,15 @@ while i <= n
                 if isempty(e)
                     bad_('unterminated \N{');
                 end
-                t = code_(name_(p(i + 1:i + e - 2)), cls);
+                cp = name_(p(i + 1:i + e - 2));
+                if cp > 65535 && ~pcre && (jvm || usejava('jvm'))
+                    % The Java pattern and the compact comparison alphabet
+                    % both address a Unicode scalar, including in ranges.
+                    wideClass = true;
+                    t = sprintf('\\x{%x}', cp);
+                else
+                    t = code_(cp, cls);
+                end
                 i = i + e;
             case 'b'
                 if cls
@@ -192,6 +261,12 @@ while i <= n
             case 'B'
                 outside_(cls, d);
                 t = ['(?:(?<=' ww ')(?=' ww ')|(?<!' ww ')(?!' ww '))'];
+                if pcre || jvm
+                    % Python 3.12 requires text on at least one side.
+                    t = ['(?!\A\z)' t];                      %#ok<AGROW>
+                else
+                    ref = true;                    % use Java when present
+                end
             case 'A'
                 outside_(cls, d);
                 t = pick_(pcre, '\A', '^');
@@ -200,35 +275,40 @@ while i <= n
                 t = pick_(pcre, '\z', '$');
             case 'w'
                 t = pick_(cls, W, w);
-                if pcre && asc
+                if (pcre || jvm) && asc
                     t = '\w';
                 end
             case 'W'
+                if cls && ~pcre
+                    ref = true;              % complement the full word set
+                end
                 t = pick_(cls, '\W', ['[^' W ']']);
-                if pcre && asc
+                if (pcre || jvm) && asc
                     t = '\W';
-                elseif cls && pcre
+                elseif cls && (pcre || jvm)
                     nW = true;                     % at the end of [...]
                     t = '';
                 end
             case 's'
                 t = pick_(cls, S, ['[' S ']']);
-                if pcre && asc
+                if (pcre || jvm) && asc
                     t = '\s';                       % [\t-\r ], as Python
                 end
             case 'S'
                 t = pick_(cls, '\S', ['[^' S ']']);
-                if pcre && asc
+                if (pcre || jvm) && asc
                     t = '\S';
-                elseif cls && pcre
+                elseif cls && (pcre || jvm)
                     nS = true;
                     t = '';
                 end
-            case {'d', 'D', 'n', 'r', 't', 'f', 'v', 'a'}
+            case 'v'
+                % Java and PCRE interpret \v as a whole vertical class.
+                t = '\x{b}';
+            case {'d', 'D', 'n', 'r', 't', 'f', 'a'}
                 t = ['\' d];
-                if pcre && (d == 'v' || (~asc && any(d == 'dD')))
-                    t = pick_(d == 'v', '\x{b}', ...
-                              pick_(d == 'd', '\p{Nd}', '\P{Nd}'));
+                if pcre && ~asc && any(d == 'dD')
+                    t = pick_(d == 'd', '\p{Nd}', '\P{Nd}');
                 end
             case {'<', '>'}
                 t = d;
@@ -251,11 +331,12 @@ while i <= n
                     bad_(['bad escape \' d ' inside [...]']);
                 else
                     t = ['\' d];
+                    ref = true;
                     if i <= n && p(i) >= '0' && p(i) <= '9'
                         t = [t p(i)];                      %#ok<AGROW>
                         i = i + 1;
                     end
-                    if pcre
+                    if pcre || jvm
                         % as Python: a group that exists and is closed
                         j = str2double(t(2:end));
                         if j > g
@@ -264,7 +345,10 @@ while i <= n
                             bad_('cannot refer to an open group');
                         end
                         lbref_(lb, j, lbg);
-                        t = ['\g{' t(2:end) '}'];
+                        step = 2 - one(j);
+                        useLower = useLower || (lowerA && asc);
+                        t = reference_(j, pcre, refs && asc, one(j), ...
+                                       markers, inlb_(lb), lowerA);
                     end
                 end
             otherwise
@@ -289,7 +373,7 @@ while i <= n
             cls = false;
             t = ']';
             fi = pcre && ic && ~asc && ...
-                 fold_([out{k0}(2 + neg:end) out{k0 + 1:k}]);
+                 fold_([out{k0}(2 + neg:end) out{k0 + 1:k}], forms);
             if nW || nS
                 % PCRE: [items\W\S] -> (?:[items]|[^W]|[^S]), and
                 % [^items\W\S] -> (?:(?=[W])(?=[S])[^items])
@@ -298,19 +382,25 @@ while i <= n
                          nW, nS, W, S);
                 k = k0 - 1;
             end
-            if fi
+            if fi || refs || ~isempty(extra) || (pcre && asc && ic)
                 % Python's case folding of i: a set that holds one of i, I,
                 % U+0130 and U+0131 holds all four; the set itself is kept
                 % as written (so that no - forms a new range)
                 t = [out{k0:k} t];               %#ok<AGROW>
                 k = k0 - 1;
-                if neg
-                    t = ['(?:(?![i\x{130}\x{131}])' t ')'];  %#ok<AGROW>
-                else
-                    t = ['(?:' t '|[i\x{130}\x{131}])'];  %#ok<AGROW>
+                if fi || ~isempty(extra)
+                    add = allI;
+                    if ~fi
+                        add = ['[' chr_(unique(extra)) ']'];
+                    end
+                    if neg
+                        t = ['(?:(?!' add ')' t ')'];       %#ok<AGROW>
+                    else
+                        t = ['(?:' t '|' add ')'];          %#ok<AGROW>
+                    end
                 end
             end
-        elseif pcre && c == '-' && ci > 0 && ~rr && i <= n && p(i) ~= ']'
+        elseif c == '-' && ci > 0 && ~rr && i <= n && p(i) ~= ']'
             % a range (as Python: between two characters)
             if ci == 2
                 bad_('bad character range');
@@ -320,14 +410,22 @@ while i <= n
         elseif c == '['
             t = '\[';
             it = 1;
-        elseif pcre && any(c == '+*^')
+        elseif (pcre || jvm) && any(c == '+*^')
             % a literal ^ too: when \W or \S is taken out, the other items
             % may form a new class, where a first ^ would negate it
             t = sprintf('\\x{%x}', c);
             it = 1;
+        elseif ~pcre && c >= 55296 && c <= 56319 && i <= n && ...
+                p(i) >= 56320 && p(i) <= 57343
+            % Compare range endpoints as scalars, not surrogate halves.
+            wideClass = true;
+            t = [c p(i)];
+            i = i + 1;
+            it = 1;
         else
             t = c;
-            it = c < 128 || c >= 192;           % not a UTF-8 continuation
+            % Only Octave stores UTF-8 continuation bytes in a char array.
+            it = ~pcre || c < 128 || c >= 192;
         end
     elseif c == '['
         cls = true;
@@ -335,6 +433,7 @@ while i <= n
         neg = false;
         nW = false;
         nS = false;
+        extra = [];
         t = '[';
         i = i + 1;
         if i <= n && p(i) == '^'
@@ -348,6 +447,7 @@ while i <= n
             t = [t '\]'];                       %#ok<AGROW>
             i = i + 1;
             ci = 1;
+            left = double(']');                 % first literal in []-x]
         end
     elseif c == '(' && i < n && p(i + 1) == '?'
         e = '';
@@ -356,7 +456,10 @@ while i <= n
         end
         if any(e == '@?')
             bad_('(?@ and (?? are not allowed');
-        elseif e == 'P' && i + 3 <= n && p(i + 3) == '<' && pcre
+        elseif e == ')'
+            % Java accepts an empty flag list, but Python skips the rule.
+            bad_('unknown extension (?)');
+        elseif e == 'P' && i + 3 <= n && p(i + 3) == '<' && (pcre || jvm)
             % a numbered group; its name is kept for (?P=name)
             r = find(p(i + 4:end) == '>', 1);
             if isempty(r)
@@ -373,15 +476,22 @@ while i <= n
             t = '(';
             i = i + 4 + r;
         elseif e == 'P' && i + 3 <= n && p(i + 3) == '<'
-            t = '(?<';
-            i = i + 4;
+            % Do not expand an i in the group name.
+            r = find(p(i + 4:end) == '>', 1);
+            if isempty(r)
+                bad_('missing >, unterminated name');
+            end
+            t = ['(?<' p(i + 4:i + 3 + r)];
+            i = i + 4 + r;
+            [lb, gs, as] = push_(lb, gs, as, 0, 0, [asc vb ic]);
         elseif e == 'P' && i + 3 <= n && p(i + 3) == '='
+            ref = true;
             r = find(p(i + 4:end) == ')', 1);
             if isempty(r)
                 bad_('unterminated (?P=');
             end
             t = ['\k<' p(i + 4:i + 2 + r) '>'];
-            if pcre
+            if pcre || jvm
                 j = find(strcmp(names, p(i + 4:i + 2 + r)), 1);
                 if isempty(j)
                     bad_(['unknown group name ' p(i + 4:i + 2 + r)]);
@@ -389,32 +499,32 @@ while i <= n
                     bad_('cannot refer to an open group');
                 end
                 lbref_(lb, j, lbg);
-                t = sprintf('\\g{%d}', j);
+                step = 2 - one(j);
+                useLower = useLower || (lowerA && asc);
+                t = reference_(j, pcre, refs && asc, one(j), ...
+                               markers, inlb_(lb), lowerA);
             end
             i = i + 4 + r;
         elseif e == 'P'
             bad_('unknown extension (?P');
         elseif e == '#'
-            r = find(p(i + 3:end) == ')', 1);
-            if pcre
-                % as Python: a \ takes the next character with it, also a )
-                j = i + 3;
-                while j <= n && p(j) ~= ')'
-                    if p(j) == '\' && j == n
-                        bad_('bad escape (end of pattern)');
-                    end
-                    j = j + 1 + (p(j) == '\');
+            % In a comment a \ takes the next character with it, also a ).
+            j = i + 3;
+            while j <= n && p(j) ~= ')'
+                if p(j) == '\' && j == n
+                    bad_('bad escape (end of pattern)');
                 end
-                r = pick_(j > n, [], j - i - 2);
+                j = j + 1 + (p(j) == '\');
             end
-            if isempty(r)
+            if j > n
                 bad_('unterminated comment');
             end
             t = '';
-            i = i + 3 + r;
+            i = j + 1;
             an = ap;
+            step = 0;
             kg = true;
-        elseif pcre && e == '('
+        elseif e == '(' && (pcre || jvm || usejava('jvm'))
             % (?(n)yes|no) or (?(name)yes|no): the condition is not a group;
             % Octave knows no names, so a name -> its number
             r = find(p(i + 3:end) == ')', 1);
@@ -422,7 +532,13 @@ while i <= n
                 bad_('missing ), unterminated name');
             end
             x = p(i + 3:i + 1 + r);
-            if ~isempty(x) && all(x >= '0' & x <= '9')
+            ref = true;
+            if ~pcre && ~jvm
+                % Resolve group names in the second pass.
+                i = i + 3 + r;
+                [lb, gs, as] = push_(lb, gs, as, 0, 0, [asc vb ic]);
+                continue
+            elseif ~isempty(x) && all(x >= '0' & x <= '9')
                 j = str2double(x);
                 if j == 0
                     bad_('bad group number');
@@ -441,7 +557,44 @@ while i <= n
             t = sprintf('(?(%d)', j);
             i = i + 3 + r;
             [lb, gs, as] = push_(lb, gs, as, 0, 0, [asc vb ic]);
-        elseif pcre && any(e == 'aiLmsux-')
+            if jvm
+                t = sprintf('(?:(?=\\%d)', 2 * j);
+                lb(end) = -2 * j;                 % pending false branch
+            end
+        elseif ~pcre && ~jvm && any(e == 'aimsux-')
+            % Keep MATLAB's modifiers, tracking the case setting of
+            % scoped groups through ordinary groups nested inside them.
+            x = regexp(p(i + 2:end), '^[aimsux]*(-[imsx]+)?[:)]', ...
+                       'match', 'once');
+            if isempty(x)
+                bad_('bad inline flags');
+            end
+            % Native regexp does not honor ASCII and Unicode scopes.
+            % Parse the entire rule with the same flag stack used for
+            % references, even when it contains only literals or sets.
+            if any(x == 'a' | x == 'u') && usejava('jvm')
+                [q, alphabet] = py2mat_(p, true);
+                return
+            end
+            if x(end) == ':'
+                [lb, gs, as] = push_(lb, gs, as, 0, 0, [asc vb ic]);
+            end
+            if any(x == 'i')
+                ic = isempty(regexp(x, '-.*i', 'once'));
+            end
+            if any(x == 'x')
+                vb = isempty(regexp(x, '-.*x', 'once'));
+            end
+            % Whitespace and comments were handled here. Leaving x on
+            % would let MATLAB reinterpret a # in a nested (?-x:...).
+            flags = strrep(x, 'x', '');
+            flags = strrep(flags, '-:', ':');
+            t = ['(?' flags];
+            if strcmp(t, '(?)')
+                t = '';
+            end
+            i = i + 2 + numel(x);
+        elseif (pcre || jvm) && any(e == 'aiLmsux-')
             % flags: a (ASCII) and u (Unicode) select the classes, and only
             % i, m, s, and x go to PCRE
             x = regexp(p(i + 2:end), '^[aiLmsux]*(-[a-zA-Z]*)?[:)]', ...
@@ -468,6 +621,11 @@ while i <= n
             % x is done here (whitespace and comments are skipped)
             y = a(ismember(a, 'ims'));
             z = b(ismember(b, 'ims'));
+            if jvm && any(a == 'a')
+                z = [z 'Uu'];                            %#ok<AGROW>
+            elseif jvm && any(a == 'u')
+                y = [y 'Uu'];                            %#ok<AGROW>
+            end
             if ~isempty(z)
                 z = ['-' z];                            %#ok<AGROW>
             end
@@ -483,7 +641,7 @@ while i <= n
                 end
                 kg = true;
                 an = ap;
-                if isempty(y)
+                if isempty(y) && isempty(z)
                     t = '';
                 end
                 asc = asc || any(a == 'a');     % global flags
@@ -496,6 +654,7 @@ while i <= n
                     asc = false;
                 end
                 vb = (vb || any(a == 'x')) && ~any(b == 'x');
+                exactScope = exactScope || any(b == 'i');
                 ic = (ic || any(a == 'i')) && ~any(b == 'i');
             end
         elseif pcre && ~any(e == ':=!<>')
@@ -505,31 +664,62 @@ while i <= n
         else
             t = '(?';
             i = i + 2;
-            if pcre                                % (?<= and (?<! too
+            if ~pcre && ~jvm
+                [lb, gs, as] = push_(lb, gs, as, 0, 0, [asc vb ic]);
+            else                                   % (?<= and (?<! too
                 if e == '<' && ~any(lb == 1)
                     lbg = g + 1;              % groups from here: this one's
                 end
                 [lb, gs, as] = push_(lb, gs, as, ...
                     (e == '<') + 2 * any(e == '=!'), 0, [asc vb ic]);
+                if refs
+                    % Consume the entire header before measuring the body.
+                    last = i + (e == '<');
+                    t = [t p(i:last)];                      %#ok<AGROW>
+                    i = last + 1;
+                end
             end
         end
     else
         t = c;
         i = i + 1;
         an = any(c == '^$');
+        if jvm && c >= 55296 && c <= 56319 && i <= n && ...
+                p(i) >= 56320 && p(i) <= 57343
+            t = [c p(i)];
+            i = i + 1;
+        end
         while pcre && c >= 192 && i <= n && p(i) >= 128 && p(i) < 192
             t = [t p(i)];                                  %#ok<AGROW>
             i = i + 1;
         end
         if pcre && c == '(' && i <= n && p(i) == '*'
             bad_('nothing to repeat');              % (*VERB) of PCRE
-        elseif pcre && c == '('
+        elseif c == '('
             g = g + 1;                             % a numbered group
             gc(g) = false;
             [lb, gs, as] = push_(lb, gs, as, 0, g, [asc vb ic]);
-        elseif pcre && c == ')' && ~isempty(lb)
+        elseif jvm && c == '|' && ~isempty(lb) && lb(end) < 0
+            t = sprintf('|(?!\\%d)', -lb(end));
+            lb(end) = 0;
+        elseif c == ')' && ~isempty(lb)
+            if refs
+                step = width(depth);
+                if branches(depth) >= 0 && branches(depth) ~= step
+                    step = 2;
+                end
+                if lb(end) > 0
+                    step = 0;                           % assertion
+                end
+            end
             if gs(end) > 0
                 gc(gs(end)) = true;
+                one(gs(end)) = step == 1;
+                if markers
+                    t = '))';
+                end
+            elseif jvm && lb(end) < 0
+                t = sprintf('|(?!\\%d))', -lb(end));
             end
             asc = as(end, 1);
             vb = as(end, 2);
@@ -537,7 +727,7 @@ while i <= n
             lb(end) = [];
             gs(end) = [];
             as(end, :) = [];
-        elseif pcre && c == '{'
+        elseif (pcre || jvm) && c == '{'
             % as Python: {m}, {m,}, {,n}, {m,n}, and {,} are quantifiers,
             % written in full for PCRE, and another { is a character; in a
             % lookbehind, only {m} and {m,m} keep the width
@@ -552,9 +742,9 @@ while i <= n
                 end
                 if hi < lo
                     bad_('min repeat greater than max repeat');
-                elseif inlb_(lb) && ~(lo == hi)
+                elseif pcre && inlb_(lb) && ~(lo == hi)
                     bad_('look-behind requires fixed-width pattern');
-                elseif isempty(r)
+                elseif lo == hi
                     t = sprintf('{%d}', lo);
                 elseif isnan(hi)
                     t = sprintf('{%d,}', lo);
@@ -562,6 +752,15 @@ while i <= n
                     t = sprintf('{%d,%d}', lo, hi);
                 end
                 i = i + numel(x);
+                % A lazy or possessive modifier belongs to the repeat.
+                % It never contributes another character to the capture.
+                if i <= n && any(p(i) == '?+')
+                    if ~(pcre && inlb_(lb) && p(i) == '+')
+                        t = [t p(i)];                       %#ok<AGROW>
+                    end
+                    i = i + 1;
+                end
+                % Apply the bounds to the preceding atom below.
                 qn = true;
             end
         elseif pcre && inlb_(lb) && any(c == '*+?')
@@ -577,7 +776,65 @@ while i <= n
             end
         end
     end
-    if pcre && wc && it > 0                     % an item of [...]
+    if refs && ~cls
+        % Track width after decoding. A name, escape, surrogate pair or
+        % class contributes one scalar. Count nested groups on closing.
+        % Two or more also covers uncertain or variable widths.
+        level = numel(gs);
+        if level > depth
+            width(level) = 0;
+            lastWidth(level) = 0;
+            branches(level) = -1;
+        elseif level > 0
+            if ~wc && c == '|'
+                if branches(level) < 0
+                    branches(level) = width(level);
+                elseif branches(level) ~= width(level)
+                    branches(level) = 2;
+                end
+                width(level) = 0;
+                lastWidth(level) = 0;
+            elseif qn || (~wc && any(c == '*+?'))
+                % An omitted atom disappears. A repeated assertion still
+                % consumes nothing. Keep earlier atoms in the same branch.
+                prev = lastWidth(level);
+                if qn && hi == 0
+                    step = 0;
+                elseif qn && lo == 1 && hi == 1
+                    step = prev;
+                else
+                    step = 2 * (prev ~= 0);
+                end
+                width(level) = width(level) - prev + step;
+                lastWidth(level) = step;
+            elseif ~an && ~isempty(t)
+                width(level) = width(level) + step;
+                lastWidth(level) = step;
+            end
+        end
+    end
+    if wc && it > 0                             % an item of [...]
+        if ~pcre && it == 1
+            % Test the decoded characters, including an escaped endpoint.
+            hi = endpoint_(t);
+            lo = hi;
+            if rr
+                lo = left;
+                if lo > hi
+                    bad_('bad character range');
+                end
+                % Native ignorecase can fold the endpoints before taking
+                % the interval. Use Java's scalar range on the original
+                % code points, even when there is no reference.
+                if ~jvm && ic && hi > 127 && lo < hi && usejava('jvm')
+                    ref = true;
+                end
+            end
+            left = hi;
+            if ic && ~asc
+                extra = [extra family_(lo, hi)];            %#ok<AGROW>
+            end
+        end
         if rr && it == 2
             bad_('bad character range');
         elseif rr
@@ -587,9 +844,30 @@ while i <= n
             ci = it;
         end
     end
-    if pcre && ic && ~asc && ~wc && any(strcmp(t, {'i', 'I', '\x{69}', ...
-            '\x{49}', '\x{130}', '\x{131}', char([196 176]), char([196 177])}))
-        t = '[i\x{130}\x{131}]';          % Python's case folding of i
+    if pcre && ic && ~asc && ~wc && (any(strcmp(t, forms)) || ...
+            any(strcmp(t, {'\x{69}', '\x{49}', '\x{130}', '\x{131}'})))
+        t = allI;
+    end
+    if markers && strcmp(t, '(')
+        t = '(()(?:';
+    end
+    literal = ~wc && ~isempty(t) && (t(1) > 127 || ...
+              any(strcmp(t, {'K', 'k', 'S', 's', 'I', 'i', allI})) || ...
+              strncmp(t, '\x{', 3));
+    if ~pcre && ic && ~asc && literal
+        cp = endpoint_(t);
+        add = family_(cp, cp);
+        if ~isempty(add)
+            t = ['[' chr_(add) ']'];
+        end
+    end
+    if pcre && asc && ic && (literal || (wc && ~cls))
+        t = ['(?:(?=[\x00-\x7f])(?r:' t ')' ...
+             '|(?![\x00-\x7f])(?-i:' t '))'];                %#ok<AGROW>
+    end
+    if refs && (literal || (wc && ~cls) || ...
+                (~wc && ~isempty(wide) && any(strcmp(t, {'\d', '\D'}))))
+        t = ref_atom_(t, alphabet, ic, asc, pcre, wide, wc && neg);
     end
     if pcre && (~isempty(t) || (~wc && any(c == '*+?')))
         rq = ~wc && (qn || any(c == '*+?'));
@@ -606,19 +884,154 @@ while i <= n
 end
 if cls
     bad_('unterminated character set');
-elseif pcre && cref > g
+elseif (pcre || jvm) && cref > g
     bad_(sprintf('invalid group reference %d', cref));
 end
 q = [out{1:k}];
+if useLower
+    % Compose with the existing I/K substitution after translating the
+    % pattern. The copy used for later rules must keep its original case.
+    upper = double('A':'Z');
+    small = upper + 32;
+    [hit, loc] = ismember(small, alphabet(1, :));
+    small(hit) = alphabet(2, loc(hit));
+    alphabet(:, ismember(alphabet(1, :), upper)) = [];
+    alphabet = [alphabet [upper; small]];
+end
+if (ref || wideClass) && ~refs && (pcre || usejava('jvm'))
+    % Translate references and, on MATLAB, explicit a/u scopes again
+    % with the matching alphabet. Ignore comments and octal escapes.
+    [q, alphabet] = py2mat_(p, true, [], pcre && ~exactScope);
+elseif wideClass && ~jvm
+    bad_('a character above U+FFFF cannot be inside [...]');
+end
 end
 
-function [t, i] = hex_(p, i, m, cls)
+function c = endpoint_(t)
+% A literal, an escaped character or a code point emitted by code_.
+if numel(t) == 1
+    c = double(t);
+elseif numel(t) == 2 && t(1) == '\'
+    controls = 'abtnvfr';
+    k = find(controls == t(2), 1);
+    if isempty(k)
+        c = double(t(2));                      % e.g., \\, \] or \^
+    else
+        c = 6 + k;                             % U+0007 through U+000D
+    end
+elseif numel(t) == 2 && t(1) >= 55296 && t(1) <= 56319
+    c = cps_(t);
+elseif strncmp(t, '\x{', 3) && t(end) == '}'
+    c = hex2dec(t(4:end - 1));
+else
+    c = NaN;
+end
+end
+
+function t = reference_(j, pcre, ascii, one, markers, behind, lowerA)
+if pcre
+    t = sprintf('\\g{%d}', j);
+    if ascii && lowerA
+        t = ['(?-i:' t ')'];
+    elseif ascii && one
+        % PCRE's r still folds non-ASCII letters into one another.
+        t = ['(?:(?=[\x00-\x7f])(?r:' t ')|(?-i:' t '))'];
+    elseif ascii
+        t = ['(?r:' t ')'];
+    end
+else
+    if markers
+        j = 2 * j - 1;
+    end
+    t = sprintf('(?:\\%d)', j);
+    if behind && one
+        % Java cannot infer the width of a reference. Check its text in
+        % a lookahead, then consume the one scalar the capture represents.
+        t = ['(?:(?=' t ')(?s:.))'];
+    end
+end
+end
+
+function add = family_(lo, hi)
+% Python 3.12 re.I, Unicode 15.0: special one-character equivalences,
+% titlecase triples and asymmetric pairs. Never fold a whole string.
+% Expand the positive literal or interval, not a category such as \W:
+% U+0345 belongs with iota for literal matching but is still a nonword.
+persistent cp group
+if isempty(cp)
+    sets = {[73 105 304 305], [75 107 8490], [83 115 383], ...
+            [181 924 956], [197 229 8491], [223 7838], ...
+            452:454, 455:457, 458:460, 497:499, ...
+            [837 921 953 8126], [912 8147], [914 946 976], ...
+            [917 949 1013], [920 952 977 1012], [922 954 1008], ...
+            [928 960 982], [929 961 1009], [931 962 963], ...
+            [934 966 981], [937 969 8486], [944 8163], ...
+            [1042 1074 7296], [1044 1076 7297], [1054 1086 7298], ...
+            [1057 1089 7299], [1058 1090 7300 7301], [1066 1098 7302], ...
+            [1122 1123 7303], [7304 42570 42571], [7776 7777 7835], ...
+            [64261 64262]};
+    cp = [sets{:}];
+    group = repelem(1:numel(sets), cellfun(@numel, sets));
+end
+present = cp >= lo & cp <= hi;
+add = [];
+if any(present)
+    add = cp(ismember(group, group(present)));
+end
+end
+
+function t = ref_atom_(t, alphabet, ic, asc, pcre, wide, neg)
+% Move the members of the original set, never the endpoints of a range.
+% Test the alphabet before recoding and keep all other characters as is.
+hit = false(1, size(alphabet, 2));
+q = t;
+if ic
+    q = ['(?i)' t];
+    if asc && pcre
+        q = ['(?r)' q];
+    end
+end
+if ~pcre
+    % Test membership in the engine that will match the translated rule.
+    flags = pick_(asc, '(?d)', '(?dUu)');
+    rx = java.util.regex.Pattern.compile([flags q]);
+end
+for j = 1:numel(hit)
+    ch = chr_(alphabet(1, j));
+    if pcre
+        hit(j) = ~isempty(regexp(ch, q, 'once'));
+    else
+        m = rx.matcher(java.lang.String(ch));
+        hit(j) = m.matches();
+        % Java 11 does not know some cased letters. Check both spellings
+        % before negation; never extend an exact or ASCII-only comparison.
+        idx = j - (numel(hit) - size(wide, 2));
+        if idx > 0 && wide(3, idx) && ic && ~asc && hit(j) == neg
+            m = rx.matcher(java.lang.String(chr_(wide(3, idx))));
+            hit(j) = m.matches();
+        end
+    end
+end
+other = ['(?!(?-i:[' chr_(alphabet(2, :)) ']))' t];
+if any(hit)
+    t = ['(?:(?-i:[' chr_(alphabet(2, hit)) '])|' other ')'];
+else
+    t = ['(?:' other ')'];
+end
+end
+
+function [t, i] = hex_(p, i, m, cls, jvm)
 % \x, \u, and \U: exactly m hex digits
 h = p(i:min(i + m - 1, numel(p)));
 if numel(h) < m || ~all(isstrprop(h, 'xdigit'))
     bad_(sprintf('\\x, \\u or \\U needs %d hex digits', m));
 end
-t = code_(hex2dec(h), cls);
+c = hex2dec(h);
+if nargin == 5 && jvm && c > 65535 && c <= 1114111
+    t = sprintf('\\x{%x}', c);
+else
+    t = code_(c, cls);
+end
 i = i + m;
 end
 
@@ -660,12 +1073,15 @@ k = find(lb, 1, 'last');
 y = ~isempty(k) && lb(k) == 1;
 end
 
-function y = fold_(items)
-% PCRE: whether a character class holds i, I, U+0130, or U+0131, all of
-% which Python's case folding then matches (PCRE's only i and I)
+function y = fold_(items, forms)
+% Ask the engine about the original class, including ranges and escapes.
+% The negator is already gone: the second ^ in [^^] is a literal.
+if ~isempty(items) && items(1) == '^'
+    items = ['\' items];
+end
 y = false;
 try
-    for c = {'i', 'I', char([196 176]), char([196 177])}
+    for c = forms
         y = y || ~isempty(regexp(c{1}, ['[' items ']'], 'once', 'ignorecase'));
     end
 catch
