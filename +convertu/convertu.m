@@ -7,7 +7,7 @@ function out = convertu(varargin)
 %   text, the overview of mconvertu.
 %
 %   mconvertu - From/to Classification Converter for MATLAB
-%   Version 1.1.4 (R2025b) 20-Dec-2026
+%   Version 1.1.6 (R2025b) 28-Dec-2026
 %
 %   mconvertu converts text into a target classification with a JSON
 %   mapping of regular expressions: e.g., country names in English or

@@ -2,11 +2,13 @@
 
 [![View mconvertu on File Exchange](https://www.mathworks.com/matlabcentral/images/matlab-file-exchange.svg)](https://www.mathworks.com/matlabcentral/fileexchange/185412-mconvertu)
 
+![mconvertu: from text to codes and back](resources/mconvertu.png)
+
 **mconvertu** converts text into a target classification with a JSON mapping of regular expressions: e.g., country names in English or French and ISO 3166-1 alpha-2, alpha-3, or numeric codes into any of these or into the names in Czech, Russian, or Chinese. It can also return the mapping and its metadata, validate a classification, and write a classification of your own to a JSON file. The functions are in the namespace `convertu`: `convertu.cconv`, its alias `convertu.convertu`, and `convertu.check_classification`.
 
 Every input is matched in Unicode normalization form C (NFC) and without leading or trailing whitespace; the first record whose regular expression matches wins, and an input that matches nothing is returned unchanged (see [How Matching Works](#how-matching-works) and [Limitations](#limitations)). The regular expressions are Python `re` patterns, which mconvertu translates for MATLAB's `regexp`, or for GNU Octave's, which is PCRE (see [Regular Expressions](#regular-expressions)).
 
-Version 1.1.4 of mconvertu corresponds to version 1.2.4 of the Python package [pyconvertu](https://github.com/econcz/pyconvertu), version 1.2.4 of the R package [rconvertu](https://github.com/econcz/rconvertu), version 1.0.4 of the Julia package `ConvertU.jl`, and Stata's [`pyconvertu`](https://github.com/econcz/stata-pyconvertu) 1.4.6 and [`cconv`](https://github.com/econcz/stata-cconv) 1.1.6: all six share the bundled classification and give the same results on its codes and English and French names (see [Correspondence with Other Versions](#correspondence-with-other-versions)). mconvertu uses base MATLAB only (no toolboxes) and also runs in GNU Octave 11 ([GNU Octave](#gnu-octave)); the [MATLAB-specific differences](#matlab-specific-differences) are listed below. Changes between versions are listed in [CHANGELOG.md](CHANGELOG.md).
+Version 1.1.6 of mconvertu corresponds to version 1.2.4 of the Python package [pyconvertu](https://github.com/econcz/pyconvertu), version 1.2.4 of the R package [rconvertu](https://github.com/econcz/rconvertu), version 1.0.4 of the Julia package `ConvertU.jl`, and Stata's [`pyconvertu`](https://github.com/econcz/stata-pyconvertu) 1.4.6 and [`cconv`](https://github.com/econcz/stata-cconv) 1.1.6: all six share the bundled classification and give the same results on its codes and English and French names (see [Correspondence with Other Versions](#correspondence-with-other-versions)). mconvertu uses base MATLAB only (no toolboxes) and also runs in GNU Octave 11 ([GNU Octave](#gnu-octave)); the [MATLAB-specific differences](#matlab-specific-differences) are listed below. Changes between versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Contents
 
@@ -28,13 +30,13 @@ Version 1.1.4 of mconvertu corresponds to version 1.2.4 of the Python package [p
 - [MATLAB-Specific Differences](#matlab-specific-differences)
 - [GNU Octave](#gnu-octave)
 - [Correspondence with Other Versions](#correspondence-with-other-versions)
-- [What's New in 1.1.4](#whats-new-in-114)
+- [What's New in 1.1.6](#whats-new-in-116)
 - [Citing](#citing)
 - [Acknowledgments](#acknowledgments) · [License](#license)
 
 ## Installation
 
-For version 1.1.4, use the [release assets](https://github.com/econcz/mconvertu/releases/tag/v1.1.4). With conda, run `conda install -c ilyabolotov matlab-mconvertu=1.1.4` and add `fullfile(getenv('CONDA_PREFIX'), 'share', 'matlab', 'mconvertu')` to the MATLAB or GNU Octave path.
+For version 1.1.6, use the [release assets](https://github.com/econcz/mconvertu/releases/tag/v1.1.6). With conda, run `conda install -c ilyabolotov matlab-mconvertu=1.1.6` and add `fullfile(getenv('CONDA_PREFIX'), 'share', 'matlab', 'mconvertu')` to the MATLAB or GNU Octave path.
 
 In MATLAB, install mconvertu from [File Exchange](https://www.mathworks.com/matlabcentral/fileexchange/185412-mconvertu) (Add-Ons › Get Add-Ons) or open `mconvertu.mltbx` from the [latest release](https://github.com/econcz/mconvertu/releases/latest).
 
@@ -666,7 +668,7 @@ Character names for `\N{...}` are looked up in a table of the Latin, IPA, Greek,
 
 ## MATLAB-Specific Differences
 
-mconvertu 1.1.4 follows pyconvertu 1.2.4 in its matching, its bundled classification, and its file format. The differences are:
+mconvertu 1.1.6 follows pyconvertu 1.2.4 in its matching, its bundled classification, and its file format. The differences are:
 
 - **Namespace.** The functions are `convertu.cconv`, `convertu.convertu`, and `convertu.check_classification` ([Installation](#installation)). `help convertu` lists the functions of the namespace. After `import convertu.*`, the name `convertu` is also the alias `convertu.convertu`, so `help convertu` then shows the help of the alias, which begins with an overview of mconvertu. The namespace has no `Contents.m`, which would make MATLAB add its note *convertu is both a directory and a function*.
 - **Return values.**
@@ -733,7 +735,7 @@ In version 1.1.0, on 3,388 inputs converted into each of the eight fields of the
 
 ## Correspondence with Other Versions
 
-| Feature | Python (pyconvertu 1.2.4) | R (rconvertu 1.2.4) | Julia (ConvertU.jl 1.0.4) | MATLAB (mconvertu 1.1.4) | Stata (`pyconvertu` 1.4.6 / `cconv` 1.1.6) |
+| Feature | Python (pyconvertu 1.2.4) | R (rconvertu 1.2.4) | Julia (ConvertU.jl 1.0.4) | MATLAB (mconvertu 1.1.6) | Stata (`pyconvertu` 1.4.6 / `cconv` 1.1.6) |
 |---|---|---|---|---|---|
 | convert | `cconv(to=, text=)` | `cconv(to =, text =)` | `cconv(to =, text =)` | `convertu.cconv('to', …, 'text', …)` | `pyconvertu var, to() generate()` / `replace` / `print` (`cconv` alike) |
 | metadata and sources | `info=True` | `info = TRUE` | `info = true` | `'info', true` | `__info` |
@@ -746,7 +748,11 @@ In version 1.1.0, on 3,388 inputs converted into each of the eight fields of the
 
 All versions match the NFC form of the input without outer whitespace, case-insensitively, and without a multiline flag; they take the first matching record (a zero-width match counts) and return unmatched text unchanged. They give the same results on every code and English and French name of the bundled classification, converted into each of the eight fields, in NFC, NFD, and padded form, and on unmatched text; other inputs and classifications can meet the dialect differences listed under Limitations. The currency and language classifications shipped with Stata's `pyconvertu` (`iso4217-2026_all.json` and `iso0639-2_all.json`) can be read by every version with `json_file`. The Python, R, Julia, and MATLAB versions also share the rules for `data` (those of `check_classification()`, with the same messages up to the name of the type), for files (UTF-8 only; `NaN` and `Infinity`, which are not JSON, are refused when reading and writing; a key repeated in a record keeps its last value; elements that are not objects are left out of a written file; a failed write leaves an existing file unchanged), for `to` (a non-empty string), and for missing values in `text` (kept), and their writers reproduce the bundled classification files byte for byte. In Stata, an empty string is the missing value of a string variable, and both commands leave it unchanged. They differ in how numbers are kept: pyconvertu and mconvertu return a field value as stored (a JSON number as a number), rconvertu and ConvertU.jl as text, and the writers may spell the same number differently (e.g., `1e-08` in Python, `1.0e-8` in Julia).
 
-## What's New in 1.1.4
+## What's New in 1.1.6
+
+Version 1.1.6 has a new cover image (`resources/mconvertu.png`, with a small copy for GNU Octave in `doc/mconvertu.png`). The code, the bundled classification and the results are unchanged.
+
+### Changes in 1.1.4
 
 Six long country names used by the International Monetary Fund now get their own codes: *Mauritania, Islamic Republic of* gives `MRT` (before: `AUS`), *Palau, Republic of* gives `PLW` (before: `AUS`), *Nauru, Republic of* gives `NRU` (before: `AUS`), *Equatorial Guinea, Republic of* gives `GNQ` (before: `GNB`), *Liechtenstein, Principality of* gives `LIE` (before: `LTU`), and *Aruba, Kingdom of the Netherlands* gives `ABW` (before: `NLD`). The regional aggregate *Sub-Saharan Africa (excluding high income)* is returned unchanged instead of giving `ESH`.
 
@@ -785,13 +791,13 @@ Version 1.0.0 (2026-12-04) was the first release: the MATLAB version of pyconver
 
 If you use mconvertu in your work, please cite the version of the package you used:
 
-mconvertu, version 1.1.4: From/to Classification Converter [MATLAB package]. [Source repository](https://github.com/econcz/mconvertu).
+mconvertu, version 1.1.6: From/to Classification Converter [MATLAB package]. [Source repository](https://github.com/econcz/mconvertu).
 
 ```bibtex
 @manual{mconvertu,
   title   = {mconvertu: From/to Classification Converter},
   author  = {Bolotov, I.},
-  note    = {MATLAB package version 1.1.4},
+  note    = {MATLAB package version 1.1.6},
   url     = {https://github.com/econcz/mconvertu}
 }
 ```
