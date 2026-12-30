@@ -7,15 +7,15 @@ function out = convertu(varargin)
 %   text, the overview of mconvertu.
 %
 %   mconvertu - From/to Classification Converter for MATLAB
-%   Version 1.1.6 (R2025b) 28-Dec-2026
+%   Version 1.2.0 (R2025b) 30-Dec-2026
 %
 %   mconvertu converts text into a target classification with a JSON
-%   mapping of regular expressions: e.g., country names in English or
-%   French and ISO 3166-1 alpha-2, alpha-3, or numeric codes into any of
-%   these or into the names in Czech, Russian, or Chinese. It corresponds
-%   to pyconvertu 1.2.4 (Python), rconvertu 1.2.4 (R), ConvertU.jl 1.0.4
-%   (Julia), and Stata's pyconvertu 1.4.6 and cconv 1.1.6. The same
-%   package runs in GNU Octave 11 (see GNU Octave in convertu.cconv).
+%   mapping of regular expressions: e.g., country names in English,
+%   French, Spanish, Russian, Czech, Arabic, or Chinese and ISO 3166-1
+%   alpha-2, alpha-3, or numeric codes into any of these names or codes.
+%   It corresponds to pyconvertu 1.3.0 (Python), rconvertu 1.3.0 (R),
+%   ConvertU.jl 1.1.0 (Julia), and Stata's pyconvertu 1.5.0 and cconv
+%   1.2.0. It also runs in GNU Octave 11 (see GNU Octave in convertu.cconv).
 %
 %   Conversion
 %     convertu.cconv                - Convert text into a target
@@ -26,11 +26,11 @@ function out = convertu(varargin)
 %     convertu.check_classification - Validate a classification.
 %
 %   Data
-%     classification.json - The bundled classification: ISO 3166-1, 250
-%                           countries and territories with alpha-2,
-%                           alpha-3, and numeric codes and names in
-%                           English, French, Czech, Russian, and Chinese,
-%                           the default classification of all versions.
+%     classification.json - ISO 3166-1, the default of all versions: 250
+%                           countries and territories with three codes and
+%                           names in English, French, Spanish, Russian,
+%                           Czech, Arabic, and Chinese (all recognized).
+%     iso*.json           - Five ancillary classifications (see the README).
 %
 %   Call the functions as convertu.cconv(...), or import convertu.* and
 %   call cconv(...) (MATLAB only). See the README for examples.

@@ -3,6 +3,19 @@
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [1.2.0] – 2026-12-30
+
+### Added
+
+- Five ancillary classifications in the folder of the bundled one (`+convertu/`), in the same format: `iso0639-2_all.json` (ISO 639 languages, 487 records), `iso4217-2026_all.json` (ISO 4217 currencies, 182), `isogroups-un_m49.json` (regions of the United Nations M49 standard, 251), `isogroups-imf_weo.json` (country groups of the International Monetary Fund, 196), and `isogroups-eu_ea.json` (European Union and euro area, 28). Read them with `'json_file'`; `fullfile(fileparts(which('convertu.cconv')), 'iso4217-2026_all.json')` gives the path of one. They are part of the `.mltbx` and of the GNU Octave package.
+- The fields `name_es` (Spanish) and `name_ar` (Arabic) in the bundled classification.
+
+### Changed
+
+- The bundled classification is the updated ISO 3166-1 list with names in seven languages: English, French, Spanish, Russian, Czech, Arabic, and Chinese. The regular expressions recognize the names in all seven languages, not only the English and French ones. The codes are the same, every English and French name of version 1.1.6 still gives its own record, and the file lists four sources.
+- The patterns use one syntax for all versions: literal characters instead of escapes, `[0-9]`, a written-out class instead of `\W`, and look-aheads that keep names of rivers, gulfs, lakes, and cities from matching. They give the same results in Python's `re`, in PCRE2 (R, where `perl = TRUE` is always on, and Julia), in MATLAB's `regexp` and in GNU Octave, neither of which needs a setting, and in Stata. The functions and their options are unchanged.
+- The tests cover the seven languages, the look-aheads, and the five ancillary classifications: 549 checks in MATLAB R2025b and 605 in GNU Octave 11.3. The longer patterns are slower (see the README). The translation of a pattern now keeps the answers of its slowest step for the next call, with the same results: in MATLAB, the first use of the bundled classification in a session takes about 17 s instead of about 35 s. MATLAB R2025b (Update 7) still ended 7 of 24 sessions with a fatal error of its own background compiler (8 of 20 without this change); completed sessions gave the correct results, and the README names a setting that avoided the error.
+
 ## [1.1.6] – 2026-12-28
 
 ### Changed

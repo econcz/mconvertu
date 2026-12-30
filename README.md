@@ -4,11 +4,11 @@
 
 ![mconvertu: from text to codes and back](resources/mconvertu.png)
 
-**mconvertu** converts text into a target classification with a JSON mapping of regular expressions: e.g., country names in English or French and ISO 3166-1 alpha-2, alpha-3, or numeric codes into any of these or into the names in Czech, Russian, or Chinese. It can also return the mapping and its metadata, validate a classification, and write a classification of your own to a JSON file. The functions are in the namespace `convertu`: `convertu.cconv`, its alias `convertu.convertu`, and `convertu.check_classification`.
+**mconvertu** converts text into a target classification with a JSON mapping of regular expressions: e.g., country names in English, French, Spanish, Russian, Czech, Arabic, or Chinese and ISO 3166-1 alpha-2, alpha-3, or numeric codes into any of these names or codes. It can also return the mapping and its metadata, validate a classification, and write a classification of your own to a JSON file. The functions are in the namespace `convertu`: `convertu.cconv`, its alias `convertu.convertu`, and `convertu.check_classification`.
 
 Every input is matched in Unicode normalization form C (NFC) and without leading or trailing whitespace; the first record whose regular expression matches wins, and an input that matches nothing is returned unchanged (see [How Matching Works](#how-matching-works) and [Limitations](#limitations)). The regular expressions are Python `re` patterns, which mconvertu translates for MATLAB's `regexp`, or for GNU Octave's, which is PCRE (see [Regular Expressions](#regular-expressions)).
 
-Version 1.1.6 of mconvertu corresponds to version 1.2.4 of the Python package [pyconvertu](https://github.com/econcz/pyconvertu), version 1.2.4 of the R package [rconvertu](https://github.com/econcz/rconvertu), version 1.0.4 of the Julia package `ConvertU.jl`, and Stata's [`pyconvertu`](https://github.com/econcz/stata-pyconvertu) 1.4.6 and [`cconv`](https://github.com/econcz/stata-cconv) 1.1.6: all six share the bundled classification and give the same results on its codes and English and French names (see [Correspondence with Other Versions](#correspondence-with-other-versions)). mconvertu uses base MATLAB only (no toolboxes) and also runs in GNU Octave 11 ([GNU Octave](#gnu-octave)); the [MATLAB-specific differences](#matlab-specific-differences) are listed below. Changes between versions are listed in [CHANGELOG.md](CHANGELOG.md).
+Version 1.2.0 of mconvertu corresponds to version 1.3.0 of the Python package [pyconvertu](https://github.com/econcz/pyconvertu), version 1.3.0 of the R package [rconvertu](https://github.com/econcz/rconvertu), version 1.1.0 of the Julia package `ConvertU.jl`, and Stata's [`pyconvertu`](https://github.com/econcz/stata-pyconvertu) 1.5.0 and [`cconv`](https://github.com/econcz/stata-cconv) 1.2.0: all six share the bundled classifications and give the same results on their codes and on their names in seven languages (see [Correspondence with Other Versions](#correspondence-with-other-versions)). mconvertu uses base MATLAB only (no toolboxes) and also runs in GNU Octave 11 ([GNU Octave](#gnu-octave)); the [MATLAB-specific differences](#matlab-specific-differences) are listed below. Changes between versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Contents
 
@@ -17,7 +17,7 @@ Version 1.1.6 of mconvertu corresponds to version 1.2.4 of the Python package [p
 - [How Matching Works](#how-matching-works): [In Plain Terms](#in-plain-terms), [The Bundled Classification](#the-bundled-classification), [The Classification Format](#the-classification-format)
 - [Examples](#examples):
   [1. Names and Codes](#1-names-and-codes-to-iso-3166-1-codes),
-  [2. Czech, Russian, and Chinese Names](#2-czech-russian-and-chinese-names),
+  [2. Names in Seven Languages](#2-names-in-seven-languages),
   [3. Accents, Padding, and Unmatched Text](#3-accents-padding-and-unmatched-text),
   [4. Metadata and Records](#4-metadata-and-records-info-and-dump),
   [5. A Classification of Your Own](#5-a-classification-of-your-own-data),
@@ -30,13 +30,13 @@ Version 1.1.6 of mconvertu corresponds to version 1.2.4 of the Python package [p
 - [MATLAB-Specific Differences](#matlab-specific-differences)
 - [GNU Octave](#gnu-octave)
 - [Correspondence with Other Versions](#correspondence-with-other-versions)
-- [What's New in 1.1.6](#whats-new-in-116)
+- [What's New in 1.2.0](#whats-new-in-120)
 - [Citing](#citing)
 - [Acknowledgments](#acknowledgments) · [License](#license)
 
 ## Installation
 
-For version 1.1.6, use the [release assets](https://github.com/econcz/mconvertu/releases/tag/v1.1.6). With conda, run `conda install -c ilyabolotov matlab-mconvertu=1.1.6` and add `fullfile(getenv('CONDA_PREFIX'), 'share', 'matlab', 'mconvertu')` to the MATLAB or GNU Octave path.
+For version 1.2.0, use the [release assets](https://github.com/econcz/mconvertu/releases/tag/v1.2.0). With conda, run `conda install -c ilyabolotov matlab-mconvertu=1.2.0` and add `fullfile(getenv('CONDA_PREFIX'), 'share', 'matlab', 'mconvertu')` to the MATLAB or GNU Octave path.
 
 In MATLAB, install mconvertu from [File Exchange](https://www.mathworks.com/matlabcentral/fileexchange/185412-mconvertu) (Add-Ons › Get Add-Ons) or open `mconvertu.mltbx` from the [latest release](https://github.com/econcz/mconvertu/releases/latest).
 
@@ -46,7 +46,7 @@ Alternatively, download or clone [mconvertu](https://github.com/econcz/mconvertu
 addpath('path/to/mconvertu')
 ```
 
-mconvertu needs base MATLAB only (no toolboxes); it is tested on MATLAB R2025b and R2026b, and the examples below were run with R2025b. The functions are in the namespace (package) `convertu`: call them as `convertu.cconv(...)`, or `import convertu.*` and then `cconv(...)`. The namespace keeps `cconv` apart from the function of the same name in the Signal Processing Toolbox.
+mconvertu needs base MATLAB only (no toolboxes); version 1.2.0 is tested on MATLAB R2025b (earlier versions also on R2026b), and the examples below were run with R2025b. The functions are in the namespace (package) `convertu`: call them as `convertu.cconv(...)`, or `import convertu.*` and then `cconv(...)`. The namespace keeps `cconv` apart from the function of the same name in the Signal Processing Toolbox.
 
 mconvertu also runs in GNU Octave 11 (tested with Octave 11.3): add the same folder with `addpath('path/to/mconvertu')` and call `convertu.cconv(...)`. It is one package for both: the same namespace, functions, and files, which detect the runtime once and differ only where Octave must (its text is UTF-8 bytes, its `regexp` is PCRE, and it has no Java here). For a packaged [GitHub release](https://github.com/econcz/mconvertu/releases), use `pkg install` with the downloaded Octave archive, then `pkg load mconvertu` in each session. Octave has no string arrays, no name=value syntax, and no `import`, so pass the text as a char row vector or a cell array of char and call the functions with the namespace; see [GNU Octave](#gnu-octave) for all differences.
 
@@ -88,9 +88,9 @@ When reading the output, look first at:
 
 Three properties matter most in practice:
 
-- **The order of the records matters.** The first matching record wins, so a broad pattern placed early takes the inputs of the records after it. In the bundled classification, every code and English or French name matches exactly one record, also decomposed and padded.
+- **The order of the records matters.** The first matching record wins, so a broad pattern placed early takes the inputs of the records after it. In the bundled classification, every code and every name in the seven languages matches exactly one record, also decomposed and padded.
 - **Unmatched text passes through.** The output can mix converted values and unconverted inputs; compare it with the values of the field (e.g., from `'dump'`) to find the inputs that were not converted ([Example 3](#3-accents-padding-and-unmatched-text)).
-- **The patterns are Python `re` patterns** in every version: mconvertu translates them for MATLAB's `regexp` (and for PCRE in Octave), R and Julia run them with PCRE, and Stata's `cconv` runs them with ICU. A classification meant for all versions should use the portable subset described in [The Classification Format](#the-classification-format).
+- **The patterns are Python `re` patterns** in every version: mconvertu translates them for MATLAB's `regexp` (and for PCRE in Octave), R and Julia run them with PCRE2 (rconvertu always sets `perl = TRUE`; MATLAB, GNU Octave, and Julia have no such setting and need none), and Stata's `cconv` runs them with ICU. A classification meant for all versions should use the portable subset described in [The Classification Format](#the-classification-format).
 
 ### The Bundled Classification
 
@@ -103,11 +103,11 @@ Three properties matter most in practice:
 | `isoN` | numeric code, three digits as text, e.g., `"004"` (empty for Kosovo) | yes |
 | `name_en` | English short name, e.g., `"Afghanistan"` | yes |
 | `name_fr` | French short name, e.g., `"Afghanistan (l')"` | yes |
-| `name_cs` | Czech short name, e.g., `"Afghánistán"` | only where a pattern also matches the Czech spelling |
-| `name_ru` | Russian short name, e.g., `"Афганистан"` | no |
-| `name_zh` | Chinese short name, e.g., `"阿富汗"` | no |
+| `name_es` | Spanish short name, e.g., `"Afganistán"` | yes |
+| `name_ru`, `name_cs` | Russian and Czech short names, e.g., `"Афганистан"` and `"Afghánistán"` | yes |
+| `name_ar`, `name_zh` | Arabic and Chinese short names, e.g., `"أفغانستان"` and `"阿富汗"` | yes |
 
-The regular expressions take the English and French names (with common variants such as *Ivory Coast*, *Burma*, or *Holland*) and the three codes. The Czech, Russian, and Chinese names are output fields: a Russian or Chinese name is returned unchanged, and a Czech name is matched only where a pattern also matches its spelling (142 of 250, each to its own record, e.g., *Japonsko* through the pattern for *Japon*). The metadata describe the fields, and the seven sources are listed by `'info'` ([Example 4](#4-metadata-and-records-info-and-dump)).
+The regular expressions take the three codes and the names in all seven languages: English, French, Spanish, Russian, Czech, Arabic, and Chinese (with common variants such as *Ivory Coast*, *Burma*, or *Holland*). Every name field is thus recognized as input and available as output. The metadata describe the fields, and the four sources are listed by `'info'` ([Example 4](#4-metadata-and-records-info-and-dump)). Five ancillary classifications in the same format are in the same folder and are read with `'json_file'`: `iso0639-2_all.json` (ISO 639 languages, 487 records), `iso4217-2026_all.json` (ISO 4217 currencies, 182), `isogroups-un_m49.json` (regions of the United Nations M49 standard, 251), `isogroups-imf_weo.json` (country groups of the International Monetary Fund, 196), and `isogroups-eu_ea.json` (European Union and euro area, 28). Their codes and their names in the seven languages are recognized in the same way; `fullfile(fileparts(which('convertu.cconv')), 'iso4217-2026_all.json')` gives the path of one.
 
 ### The Classification Format
 
@@ -139,7 +139,7 @@ A classification is a JSON array of records, each with a `regex` and any other f
 
 - **Records.** Only `regex` has a meaning; the other fields are the classifications to convert into. A record without the field `'to'` is skipped for that conversion.
 - **Metadata and sources.** Exactly one of each; `convertu.check_classification` checks the structure ([Example 7](#7-validating-a-classification-convertucheck_classification)), and `convertu.cconv` checks `'data'` with the same rules and messages.
-- **Portable patterns.** For a file that works as alike as possible in all versions, write word boundaries as `(.*\W)?x(\W.*)?` rather than `\b`, and accented letters as `\xe9` escapes rather than `\u00e9` (PCRE has no `\u`) or a literal `é`, as in the bundled file; a named character such as `\N{LATIN SMALL LETTER E WITH ACUTE}` works in every version for Latin, Greek, and Cyrillic letters and for punctuation, currency, and letterlike symbols. For older versions, use `[iIİı]` to match all four forms of `i`. Unicode versions can differ on newly assigned letters, and special case folds vary (ICU matches `ß` with `ss`). For portable patterns, use numbered groups instead of `(?P<name>...)` and literal letters instead of Python's octal escapes.
+- **Portable patterns.** For a file that works alike in all versions, write the characters themselves (a literal `é`, `č`, `я`, or `中`) rather than `\xe9`, `\u00e9`, or `\N{...}` escapes (PCRE has no `\u`), `[0-9]` rather than `\d`, and a written-out class such as `[^a-z0-9_À-ɏͰ-ӿḀ-ỿ]` rather than `\W` or `\b`, as in the bundled files; look-aheads such as `(?!...)` work in every version (in R through PCRE2, which rconvertu always uses), and the bundled patterns stay within 2,045 bytes. For older versions, use `[iIİı]` to match all four forms of `i`. Unicode versions can differ on newly assigned letters, and special case folds vary (ICU matches `ß` with `ss` and the ligature U+FB06 with `st`). For portable patterns, use numbered groups instead of `(?P<name>...)` and literal letters instead of Python's octal escapes.
 
 In MATLAB, a classification is passed as `'data'` in either of two layouts, both accepted by `convertu.check_classification`:
 
@@ -220,7 +220,7 @@ To keep a classification exactly, keep its file and read it with `'json_file'`, 
 
 ## Examples
 
-Each example is self-contained. Except for the `İstanbul` example (version 1.1.2), the output shown was produced by running it with mconvertu 1.1.0 (MATLAB R2025b, macOS arm64). The results are displayed with `disp`; Examples 1 and 2 show several fields side by side in a `table`. The original examples, with the same results, are in the READMEs of pyconvertu, rconvertu, and ConvertU.jl and, as Stata commands, in the help files of `pyconvertu` and `cconv`; the command-line example of pyconvertu has no MATLAB counterpart.
+Each example is self-contained. The output shown was produced by running it with mconvertu 1.1.0 (MATLAB R2025b, macOS arm64), except for the `İstanbul` example (version 1.1.2) and the output of Examples 2 and 4 (version 1.2.0). The results are displayed with `disp`; Examples 1 and 2 show several fields side by side in a `table`. The original examples, with the same results, are in the READMEs of pyconvertu, rconvertu, and ConvertU.jl and, as Stata commands, in the help files of `pyconvertu` and `cconv`; the command-line example of pyconvertu has no MATLAB counterpart.
 
 ### 1. Names and Codes to ISO 3166-1 Codes
 
@@ -253,9 +253,9 @@ Output:
 
 The numeric codes are text with three digits (`"004"`, not `4`). Kosovo has no ISO 3166-1 numeric code, so its `isoN` is empty, and its English name carries the footnote mark of the metadata (`* (Footnotes)`). *Atlantis* matches no record and is returned unchanged. A string array gives a string array of the same size.
 
-### 2. Czech, Russian, and Chinese Names
+### 2. Names in Seven Languages
 
-The names in Czech, Russian, and Chinese are output fields: any recognized input converts into them, but they are recognized as input only where a pattern also matches their spelling (e.g., *Japonsko* through the pattern for *Japon*).
+The names in English, French, Spanish, Russian, Czech, Arabic, and Chinese are output fields, and the regular expressions recognize all of them as input, so a name in one language converts into any other language or into a code.
 
 ```matlab
 % input: names in English and French
@@ -267,8 +267,8 @@ name_ru = convertu.cconv('to', 'name_ru', 'text', text);
 name_zh = convertu.cconv('to', 'name_zh', 'text', text);
 disp(table(text, name_cs, name_ru, name_zh))
 
-% Czech, Russian, and Chinese names as input
-text = ["Německo"; "Германия"; "德国"; "Japonsko"];
+% Spanish, Russian, Czech, Chinese, and Arabic names as input
+text = ["Alemania"; "Китай"; "Japonsko"; "法国"; "مصر"];
 iso3 = convertu.cconv('to', 'iso3', 'text', text);
 disp(table(text, iso3))
 ```
@@ -283,16 +283,17 @@ Output:
     "Chine"                       "Čína"                      "Китай"                        "中华人民共和国"
     "United States of America"    "Spojené státy americké"    "Соединённые Штаты Америки"    "美利坚合众国（美国）"
 
-       text          iso3
-    __________    __________
+       text       iso3
+    __________    _____
 
-    "Německo"     "Německo"
-    "Германия"    "Германия"
-    "德国"        "德国"
+    "Alemania"    "DEU"
+    "Китай"       "CHN"
     "Japonsko"    "JPN"
+    "法国"        "FRA"
+    "مصر"         "EGY"
 ```
 
-*Japonsko* is matched because it begins like the French *Japon*; *Německo*, *Германия*, and *德国* are returned unchanged.
+*Alemania*, *Китай*, *Japonsko*, *法国*, and *مصر* are Germany, China, Japan, France, and Egypt in Spanish, Russian, Czech, Chinese, and Arabic. A name in another language, e.g., *Deutschland*, is returned unchanged.
 
 ### 3. Accents, Padding, and Unmatched Text
 
@@ -339,19 +340,21 @@ disp(rmfield(afg, 'regex'))
 Output:
 
 ```text
-* (Footnotes), iso2, iso3, isoN, name_cs, name_en, name_fr, name_ru, name_zh
-     7
+* (Footnotes), iso2, iso3, isoN, name_ar, name_cs, name_en, name_es, name_fr, name_ru, name_zh
+     4
 
    250
 
        iso2: 'AF'
        iso3: 'AFG'
        isoN: '004'
-    name_ru: 'Афганистан'
-    name_cs: 'Afghánistán'
-    name_zh: '阿富汗'
     name_en: 'Afghanistan'
     name_fr: 'Afghanistan (l')'
+    name_es: 'Afganistán'
+    name_ru: 'Афганистан'
+    name_cs: 'Afghánistán'
+    name_ar: 'أفغانستان'
+    name_zh: '阿富汗'
 ```
 
 `'info'` returns a struct: `metadata` is an n-by-2 cell array {key, description} with the keys as in the file, and `sources` is a cell array of char. `'dump'` returns a column struct array with one field per key.
@@ -537,7 +540,7 @@ Convert text into a target classification, or return the metadata or the records
 A classification supplied directly, in either layout accepted by `convertu.check_classification`, and checked by it, with its messages ([The Classification Format](#the-classification-format)): a cell array in the layout of a file, or a scalar struct with the fields `records`, `metadata`, and `sources`, which is used as its records followed by `{"metadata": ...}` and `{"sources": [...]}`, so a record cannot have a field `metadata` or `sources`. A `containers.Map` with char keys counts as a scalar struct everywhere; elements of the cell array, and records, that are not objects (scalar structs or such Maps) are ignored and left out of a written file. Without `'json_file'`, it is used for the conversion; with `'json_file'`, it is written to that file in the layout of a file, and the file name is returned. Only `[]` counts as not given: any other value, also an empty one such as `{}`, is checked.
 
 `'json_file'` : *char* or *string*, default = the bundled `+convertu/classification.json`<br>
-Path of a classification JSON file (a leading `~` is the home folder). Read when `'data'` is not supplied. The file must be UTF-8 (a byte order mark is skipped) and must not contain `NaN` or `Infinity`, which are not JSON; a key repeated in a record keeps its last value. The file is read on every call; the parsed classification is cached by path and reused until the file's contents change.
+Path of a classification JSON file (a leading `~` is the home folder). Read when `'data'` is not supplied. The file must be UTF-8 (a byte order mark is skipped) and must not contain `NaN` or `Infinity`, which are not JSON; a key repeated in a record keeps its last value. The file is read on every call; the parsed classification is cached by path and reused until the file's contents change. Five ancillary classifications are in the same folder (see [The Bundled Classification](#the-bundled-classification)).
 
 `'info'` : *logical*, default = `false`<br>
 Return a struct with the fields `metadata`, an n-by-2 cell array {key, description} with the keys exactly as in the file (e.g., `'* (Footnotes)'`), and `sources`, a cell array of char. No conversion. `true`, `false`, `1`, and `0` are accepted.
@@ -624,9 +627,9 @@ mconvertu issues no warnings: an input that matches nothing is not an error and 
 
 - **Patterns, not a dictionary.** The conversion is as good as the regular expressions: a misspelling or a variant they do not cover is returned unchanged, and an ambiguous name goes to the record that takes it (*Korea* gives `KOR`, *Congo* gives `COG`). There is no fuzzy matching and no transliteration (*Chekhiya* is returned unchanged).
 - **Current countries only.** The bundled classification is the current ISO 3166-1 list. Names of former countries are returned unchanged (*Czechoslovakia*, *Yugoslavia*, *USSR*) or matched to a current country where a pattern takes them (*East Germany* gives `DEU`); check historical data before converting it.
-- **Output-only names.** Czech, Russian, and Chinese names are not recognized as input, except Czech names that a pattern also matches ([Example 2](#2-czech-russian-and-chinese-names)).
+- **Seven languages.** Names are recognized in English, French, Spanish, Russian, Czech, Arabic, and Chinese ([Example 2](#2-names-in-seven-languages)); a name in another language is returned unchanged unless a pattern takes its spelling (*Litauen* gives `LTU`, *Deutschland* is returned unchanged).
 - **Normalization.** Only NFC and outer whitespace are normalized; inner whitespace, punctuation, and compatibility forms (e.g., full-width letters) are left to the patterns.
-- **Regular-expression dialects.** The same pattern can behave differently in Python's `re`, PCRE (R, Julia), ICU (Stata's `cconv`), and MATLAB's `regexp`, e.g., `\b`, `\u` escapes, word characters, or special case folds; the portable subset of [The Classification Format](#the-classification-format) avoids most of these differences. mconvertu translates the constructs that MATLAB reads differently ([Regular Expressions](#regular-expressions)); special case folds, ASCII scopes, and characters above U+FFFF can still differ ([MATLAB-Specific Differences](#matlab-specific-differences)). In GNU Octave, the classes `\w`, `\d`, and `\s` are those of Python up to the Unicode version, and patterns are checked as Python checks them, with a few exceptions, e.g., a lookbehind of alternatives of different lengths and case folding under the ASCII flag ([GNU Octave](#gnu-octave)).
+- **Regular-expression dialects.** The same pattern can behave differently in Python's `re`, PCRE2 (R, Julia), ICU (Stata's `cconv`), and MATLAB's `regexp`, e.g., `\b`, `\u` escapes, word characters, or special case folds; the portable subset of [The Classification Format](#the-classification-format) avoids most of these differences. mconvertu translates the constructs that MATLAB reads differently ([Regular Expressions](#regular-expressions)); special case folds, ASCII scopes, and characters above U+FFFF can still differ ([MATLAB-Specific Differences](#matlab-specific-differences)). In GNU Octave, the classes `\w`, `\d`, and `\s` are those of Python up to the Unicode version, and patterns are checked as Python checks them, with a few exceptions, e.g., a lookbehind of alternatives of different lengths and case folding under the ASCII flag ([GNU Octave](#gnu-octave)).
 
 ## Regular Expressions
 
@@ -668,7 +671,7 @@ Character names for `\N{...}` are looked up in a table of the Latin, IPA, Greek,
 
 ## MATLAB-Specific Differences
 
-mconvertu 1.1.6 follows pyconvertu 1.2.4 in its matching, its bundled classification, and its file format. The differences are:
+mconvertu 1.2.0 follows pyconvertu 1.3.0 in its matching, its bundled classifications, and its file format. The differences are:
 
 - **Namespace.** The functions are `convertu.cconv`, `convertu.convertu`, and `convertu.check_classification` ([Installation](#installation)). `help convertu` lists the functions of the namespace. After `import convertu.*`, the name `convertu` is also the alias `convertu.convertu`, so `help convertu` then shows the help of the alias, which begins with an overview of mconvertu. The namespace has no `Contents.m`, which would make MATLAB add its note *convertu is both a directory and a function*.
 - **Return values.**
@@ -697,7 +700,7 @@ mconvertu 1.1.6 follows pyconvertu 1.2.4 in its matching, its bundled classifica
 
 `tests/test_mconvertu.m` checks:
 
-- the bundled classification: every code and English or French name converts to its own entry, to any of the eight fields, also padded and decomposed, and in either order of the entries;
+- the bundled classification: every code and every name in the seven languages converts to its own entry, to any of the ten fields, also padded and decomposed, and in either order of the entries; the five ancillary classifications: their records, fields, and sources, every code and name into its own entry, and the writer byte for byte;
 - unmatched text, missing values, and the output types;
 - the JSON reader and writer (byte for byte), `\u` escapes and surrogate pairs (a lone surrogate is read but not written back), numbers as doubles, and the replay of `'dump'` shown in [The Classification Format](#the-classification-format);
 - the translation of the regular expressions, including character names, word characters and digits (also inside `[...]`), patterns that are rejected and never run as code, and matches that consume no characters; in Octave, 68 patterns of the PCRE translation (conditions, lookbehinds, the ASCII and verbose flags, ranges, group names, octal escapes, quantifiers, and the dotted and dotless i) against the results of Python's `re`, and country names with a dotted or dotless I; and that calls leave the path and the current folder unchanged (in Octave, also a call from the package's own private folder) and use their own helpers when the current folder holds files named like them;
@@ -715,9 +718,9 @@ run('path/to/mconvertu/tests/test_mconvertu.m')
 matlab -batch "run('path/to/mconvertu/tests/test_mconvertu.m')"
 ```
 
-On MATLAB R2025b (Update 7) and R2026b (Update 3), 506 checks pass and 69 Octave-specific checks are skipped. In GNU Octave 11.3, 562 checks pass and 8 are skipped ([GNU Octave](#gnu-octave)). Failed checks are listed by name, and a failure ends the run with an error.
+On MATLAB R2025b (Update 7), 549 checks pass and 69 Octave-specific checks are skipped. In GNU Octave 11.3, 605 checks pass and 8 are skipped ([GNU Octave](#gnu-octave)). Failed checks are listed by name, and a failure ends the run with an error. With the longer patterns of version 1.2.0, MATLAB R2025b (Update 7) itself sometimes ended a session with a fatal error of its background compiler (the LXE compiler thread) while the patterns were translated or the tests ran: in 7 of 24 sessions on the test Mac (in 8 of 20 before the translation kept the answers of its slowest step). Every session that completed gave the correct results, a new session usually succeeds, and GNU Octave was not affected. No session ended in 22 trials after `feature('lxe_mode', 'i')`, an undocumented setting of MATLAB that turns its compiler off for the session: entered before the first call, it makes MATLAB code slower (the first use of the bundled classification then takes about 32 s).
 
-On 122,025 conversions with the bundled classification (into each of its eight fields) and twelve other classification files of the author's Stata collection (not shipped with mconvertu), mconvertu (MATLAB R2025b and R2026b) and pyconvertu 1.2.0 gave the same results.
+In version 1.2.0, on 16,266 inputs converted into the 103 fields of the six bundled classifications (265,367 conversions), mconvertu in MATLAB R2025b and in GNU Octave 11.3 gave the same results as pyconvertu 1.3.0, rconvertu 1.3.0, ConvertU.jl 1.1.0, and Stata's `pyconvertu` 1.5.0 and `cconv` 1.2.0. On 122,025 conversions with the bundled classification (into each of its eight fields) and twelve other classification files of the author's Stata collection (not shipped with mconvertu), mconvertu (MATLAB R2025b and R2026b) and pyconvertu 1.2.0 gave the same results.
 
 ## GNU Octave
 
@@ -727,15 +730,15 @@ mconvertu runs in GNU Octave 11 (tested with Octave 11.3 on macOS, Apple silicon
 - **Text types and syntax.** Octave has no string arrays and no missing text values, no name=value syntax, and no `import`: pass `'text'` as a char row vector or a cell array of char, and call `convertu.cconv('to', 'iso3', 'text', {...})`. The [examples](#examples) run in Octave with cell arrays in place of string arrays, e.g., `{'Czechia'; 'Slovaquie'}`, and with `disp` of the results in place of `table` (Examples 1 and 2), which Octave does not have; Octave shows the output in another layout. `help convertu` does not list the functions of the namespace in Octave; `help convertu.cconv` and `help convertu.convertu` show their help.
 - **Private functions.** Octave does not look up the private functions of a namespace, so each call of `convertu.cconv` puts the `+convertu/private` folder of its own copy at the front of the path and restores the path at the end, also after an error. The helpers (all named with a final underscore, e.g., `nfc_` and `json_read_`) are those of the copy that is called, even with two copies on the path or with a current folder that holds files named like the helpers (e.g., the private folder of another copy, which Octave would search before the path: the call then runs in its own private folder and returns to the caller's folder, also after an error, and relative file names still refer to the caller's folder), nothing is left on the path after a call, a call from the copy's own private folder, which Octave already searches first as the current folder, leaves the path as it is, and `pkg unload mconvertu` leaves no folder behind. This costs about 5 ms per call. `convertu.check_classification` does not use the helpers.
 - **Regular expressions.** Octave's `regexp` is PCRE2 in UTF-8 mode, where `\w`, `\d`, and `\s` are ASCII. The translation ([Regular Expressions](#regular-expressions)) writes them as Python reads them, with Unicode properties: `\w` as `[\p{L}\p{N}_]`, `\d` as `\p{Nd}`, `\s` as the characters of `str.isspace()`, and `\W`, `\D`, and `\S` as their complements, also inside `[...]` (a class with `\W` or `\S` becomes a group, e.g., `[a\W]` becomes `(?:[a]|[^\p{L}\p{N}_])`). Under the ASCII flag, `(?a)` or `(?a:...)`, PCRE's own ASCII `\w`, `\d`, and `\s` are used, also in `\b` and `\B`. Further, `\v` is a vertical tab, `\A` and `\Z` become `\A` and `\z`, a character above U+FFFF is one `\x{...}`, also inside `[...]`, named groups become numbered groups (Octave renames named groups), `(?P=name)` and `\1` become `\g{1}`, which also works inside a group, and a condition `(?(name)...)` refers to the group by number. A quantifier in a lookahead inside a lookbehind is kept, as in Python. In verbose mode, `(?x)` or `(?x:...)`, whitespace and `#` comments outside `[...]` are removed before PCRE sees the pattern, and the flags `a`, `u`, and `x` are not passed on; as in Python, a `\` in a comment, `#...` or `(?#...)`, takes the next character with it, also a line end or a `)`, so that the comment runs to the next line end or unescaped `)` (a final `\` is rejected), and removed text still separates tokens: a quantifier after it does not become the lazy or possessive form of a quantifier before it (`a+ ?` is rejected, as in Python), and `( ?:a)` is a `(` followed by a quantifier (rejected), not `(?:a)`. A group name must be an identifier as for Python's `str.isidentifier()`, which the table `+convertu/private/id_data.txt` gives for Unicode 16.0 (Python 3.14; Python 3.12, with Unicode 15.0, rejects a name with a character that is new in Unicode 16.0). A quantifier `{m,n}` is written in full (`{,n}` as `{0,n}`), a `{` that Python reads as a character becomes `\{`, `\+` and `\*` are written as `\x{2b}` and `\x{2a}`, and a possessive `+` after `{m}` in a lookbehind is dropped, since Octave would rewrite a lookbehind that holds `+` or `*` (with a warning). The translation rejects the patterns listed under [Regular Expressions](#regular-expressions), but it does not check everything Python checks: a lookbehind of alternatives or conditional branches of different lengths, e.g., `(?<=a|bc)`, which Python rejects, compiles in PCRE2, as in MATLAB; `(?<=(?:a*){0})`, which Python accepts (width 0), is rejected. The translation now rejects `\B` on empty text after trimming, as in Python 3.12. In an earlier test on 82,080 pattern-text pairs (16,416 for each of five seeds: about 100 constructed and 4,000 random patterns, each with four texts), Octave and Python 3.12 (`re.IGNORECASE`) agreed on the validity of the pattern and on the match for 81,998; the other 82 fall under these exceptions. The sample covers the generated constructs, not every pattern. With the same Unicode version, the classes are those of Python: PCRE2 10.49 (Unicode 17.0) and Python 3.15 agree on every code point for `\w`, `\d`, and `\s`, while Python 3.14 (Unicode 16.0) does not count the 4,657 word characters and 10 digits that are new in Unicode 17.0. Octave uses PCRE2's case folding for pairs such as `ſ` and `s`, `ẞ` and `ß`, and `ς` and `σ`. In MATLAB the translation adds these partners to literals and ranges before matching. Python also treats i, I, İ, and ı as one letter, and PCRE2 does not: the translation writes a literal i, I, İ, or ı as `[iIİı]`, and a class that holds one of them, kept as written (with a literal `^` written as `\x{5e}`, so that it stays literal when `\W` or `\S` is taken out of the class) so that no hyphen forms a new range, as `(?:[...]|[iIİı])`, or `(?:(?![iIİı])[^...])` if negated, unless case is not ignored (`(?-i:...)`) or the ASCII flag is on, where Python does not fold them either; at a case-insensitive Unicode backreference, `İ` compares like `i`, but `ı` compares only like itself. For an ASCII-only backreference, `\N{LATIN SMALL LETTER E WITH ACUTE}` counts as one character, just like `é`. For example, `^(\N{LATIN SMALL LETTER E WITH ACUTE})(?a:\1)$` accepts `éé` and `ÉÉ` but rejects `éÉ`. The first letter matches without regard to case; the second must repeat the exact non-ASCII letter. `^((?:é|a){1})(?a:\1)$` also accepts `aA`, since the ASCII letters are compared without regard to case. The same comparison applies to `^(é{1}?)(?a:\1)$`, `^(é{1}+)(?a:\1)$`, and `^(é{01})(?a:\1)$`. Each capture consumes exactly one letter. If the entire rule ignores case, an ASCII-only backreference can compare a capture of any length: only `A`–`Z` are converted to lowercase for that comparison. If the rule also contains a case-sensitive scope, PCRE may still fold non-ASCII letters in longer captures or in expressions not recognized as a single character.
-- **Speed.** Octave's `regexp` compiles a pattern again for each string of a cell array, so matching is slower than in MATLAB: with the bundled classification, about 1.4 ms per string and field (37 s for 27,104 conversions, against 2 s in MATLAB R2025b, on the same Mac), and about 5 ms per call for the path of the private functions (a few ms more when the current folder holds files named like the helpers).
+- **Speed.** Octave's `regexp` compiles a pattern again for each string of a cell array, so matching is slower than in MATLAB: with the bundled classification of version 1.2.0, about 14 ms per string and field (343 s for 24,990 conversions, against about 185 s, or 7.4 ms each, in MATLAB R2025b, on the same Mac), and about 44 ms for a single call (about 8 ms in MATLAB), including about 5 ms for the path of the private functions (a few ms more when the current folder holds files named like the helpers). The patterns for seven languages are much longer than those of versions 1.1.x, with which a string and field took about 1.4 ms in Octave and 0.07 ms in MATLAB; in MATLAB, the first use of the bundled classification in a session also takes about 17 s, the time to translate its patterns.
 - **Writing files.** Writing with `'data'` and `'json_file'` uses system calls instead of Java, with the same effect ([The Classification Format](#the-classification-format)): `mkstemp` creates the temporary file, readable by the user only, and `link(2)` gives it its name `.<name>.<random>.tmp`, which fails if a file has that name, so an existing file is never opened (on a file system without hard links, the file of `mkstemp` is used under its own name, `.<name>.XXXXXX`); `chmod(1)` gives it the mode of a new file or the permission bits of the file it replaces; and `mv(1)` renames it over the file atomically, by `rename(2)` (Octave's `rename` and `movefile` remove the file first, so they are not used). Links are followed one at a time with `lstat` and `readlink`, the real path of the folder is found with `canonicalize_file_name` (`realpath(3)`), and a named pipe is told apart with `stat`. Writing in Octave needs `chmod` and `mv` (macOS or Linux); it was tested on macOS. As Octave notes even disabled warnings in `lastwarn` (e.g., of text compared with a number), every call of `convertu.cconv` in Octave, the first one too, takes a copy of the caller's `lastwarn` before anything else and restores it at the end, and only a warning of writing or closing the file counts as a failed write.
-- **Tests.** From the package folder, `octave-cli -qf --eval "addpath(fullfile(pwd,'tests')); test_mconvertu"` runs the suite: 562 of the 570 checks pass. The other 8, which test string arrays (3), missing values (3), and MATLAB's `help` listing of the namespace and `import` (2), are skipped and listed by name.
+- **Tests.** From the package folder, `octave-cli -qf --eval "addpath(fullfile(pwd,'tests')); test_mconvertu"` runs the suite: 605 of the 613 checks pass. The other 8, which test string arrays (3), missing values (3), and MATLAB's `help` listing of the namespace and `import` (2), are skipped and listed by name.
 
 In version 1.1.0, on 3,388 inputs converted into each of the eight fields of the bundled classification (27,104 conversions: every code and English or French name, a padded and, where it differs, a decomposed form of each, 17 unmatched strings, and 772 non-ASCII strings, among them the Czech, Russian, and Chinese names and characters above U+FFFF), mconvertu in Octave 11.3 gave the same results as pyconvertu 1.2.0, rconvertu 1.2.0, and ConvertU.jl 1.0.0. In MATLAB R2025b and R2026b, 8 conversions differed: those of *ſlovakia* (with a long s), which only the special case folds match ([MATLAB-Specific Differences](#matlab-specific-differences)). The inputs do not include names with a dotted or dotless I: on *İtaly*, *ıtaly*, *FİNLAND*, and *İndia*, Octave gave ITA, ITA, FIN, and IND, as pyconvertu, and MATLAB returned them unchanged. Version 1.1.2 gives the same four codes on both runtimes. `'info'` and `'dump'` gave the same values, and a file with `\u` escapes and surrogate pairs, read and written back, the same bytes in Octave, MATLAB, Python, R, and Julia.
 
 ## Correspondence with Other Versions
 
-| Feature | Python (pyconvertu 1.2.4) | R (rconvertu 1.2.4) | Julia (ConvertU.jl 1.0.4) | MATLAB (mconvertu 1.1.6) | Stata (`pyconvertu` 1.4.6 / `cconv` 1.1.6) |
+| Feature | Python (pyconvertu 1.3.0) | R (rconvertu 1.3.0) | Julia (ConvertU.jl 1.1.0) | MATLAB (mconvertu 1.2.0) | Stata (`pyconvertu` 1.5.0 / `cconv` 1.2.0) |
 |---|---|---|---|---|---|
 | convert | `cconv(to=, text=)` | `cconv(to =, text =)` | `cconv(to =, text =)` | `convertu.cconv('to', …, 'text', …)` | `pyconvertu var, to() generate()` / `replace` / `print` (`cconv` alike) |
 | metadata and sources | `info=True` | `info = TRUE` | `info = true` | `'info', true` | `__info` |
@@ -744,19 +747,19 @@ In version 1.1.0, on 3,388 inputs converted into each of the eight fields of the
 | write a classification | `data` + `json_file` | `data` + `json_file` | `data` + `json_file` | `'data'` + `'json_file'` | `pyconvertu __dump, to()` (from data in memory; `cconv __dump` only displays the records) |
 | validate | `check_classification()` | `check_classification()` | `check_classification()` | `convertu.check_classification()` | — |
 | errors | `ConvertUError` | `convertuError` (condition) | `ConvertUError` | `convertu:error` | Stata errors (e.g., 198, 7102) |
-| regex engine | Python `re` | PCRE (`(*UCP)`) | PCRE2 | MATLAB `regexp` (translated); PCRE2 in Octave (translated) | Python `re` / ICU |
+| regex engine | Python `re` | PCRE2 (`perl = TRUE`, always on) | PCRE2 | MATLAB `regexp` (translated); PCRE2 in Octave (translated) | Python `re` / ICU |
 
-All versions match the NFC form of the input without outer whitespace, case-insensitively, and without a multiline flag; they take the first matching record (a zero-width match counts) and return unmatched text unchanged. They give the same results on every code and English and French name of the bundled classification, converted into each of the eight fields, in NFC, NFD, and padded form, and on unmatched text; other inputs and classifications can meet the dialect differences listed under Limitations. The currency and language classifications shipped with Stata's `pyconvertu` (`iso4217-2026_all.json` and `iso0639-2_all.json`) can be read by every version with `json_file`. The Python, R, Julia, and MATLAB versions also share the rules for `data` (those of `check_classification()`, with the same messages up to the name of the type), for files (UTF-8 only; `NaN` and `Infinity`, which are not JSON, are refused when reading and writing; a key repeated in a record keeps its last value; elements that are not objects are left out of a written file; a failed write leaves an existing file unchanged), for `to` (a non-empty string), and for missing values in `text` (kept), and their writers reproduce the bundled classification files byte for byte. In Stata, an empty string is the missing value of a string variable, and both commands leave it unchanged. They differ in how numbers are kept: pyconvertu and mconvertu return a field value as stored (a JSON number as a number), rconvertu and ConvertU.jl as text, and the writers may spell the same number differently (e.g., `1e-08` in Python, `1.0e-8` in Julia).
+All versions match the NFC form of the input without outer whitespace, case-insensitively, and without a multiline flag; they take the first matching record (a zero-width match counts) and return unmatched text unchanged. They give the same results on every code and every name in the seven languages of the bundled classification and of the five ancillary ones, converted into each of their fields, in NFC, NFD, and padded form, and on unmatched text; other inputs and classifications can meet the dialect differences listed under Limitations. The five ancillary classifications (languages, currencies, and three sets of country groups) are shipped with every version and are read with `json_file`. The Python, R, Julia, and MATLAB versions also share the rules for `data` (those of `check_classification()`, with the same messages up to the name of the type), for files (UTF-8 only; `NaN` and `Infinity`, which are not JSON, are refused when reading and writing; a key repeated in a record keeps its last value; elements that are not objects are left out of a written file; a failed write leaves an existing file unchanged), for `to` (a non-empty string), and for missing values in `text` (kept), and their writers reproduce the bundled classification files byte for byte. In Stata, an empty string is the missing value of a string variable, and both commands leave it unchanged. They differ in how numbers are kept: pyconvertu and mconvertu return a field value as stored (a JSON number as a number), rconvertu and ConvertU.jl as text, and the writers may spell the same number differently (e.g., `1e-08` in Python, `1.0e-8` in Julia).
 
-## What's New in 1.1.6
+## What's New in 1.2.0
 
-Version 1.1.6 has a new cover image (`resources/mconvertu.png`, with a small copy for GNU Octave in `doc/mconvertu.png`). The code, the bundled classification and the results are unchanged.
+The bundled classification is the updated ISO 3166-1 list with names in seven languages: English, French, Spanish, Russian, Czech, Arabic, and Chinese. Spanish (`name_es`) and Arabic (`name_ar`) are new fields, and the regular expressions now recognize the names in all seven languages, not only the English and French ones: *Alemania*, *Германия*, *Německo*, *ألمانيا*, and *德国* all give `DEU`. The codes are the same, and every English and French name of version 1.1.6 still gives its own record. Some names follow the current sources (e.g., *Česko* is the Czech name of Czechia), and the file lists four sources.
 
-### Changes in 1.1.4
+The patterns use one syntax for all versions: literal characters instead of escapes, `[0-9]`, a written-out class instead of `\W`, and look-aheads that keep names of rivers, gulfs, lakes, and cities from matching (*Niger River* and *Mexico City* are returned unchanged). They give the same results in Python's `re`, in PCRE2 (R, where `perl = TRUE` is always on, and Julia), in MATLAB's `regexp` and in GNU Octave, neither of which needs a setting, and in Stata. Five ancillary classifications in the same format are shipped with the package: languages (ISO 639), currencies (ISO 4217), and the country groups of the United Nations (M49), the International Monetary Fund, and the European Union; read them with `'json_file'`. The functions and their options are unchanged.
 
-Six long country names used by the International Monetary Fund now get their own codes: *Mauritania, Islamic Republic of* gives `MRT` (before: `AUS`), *Palau, Republic of* gives `PLW` (before: `AUS`), *Nauru, Republic of* gives `NRU` (before: `AUS`), *Equatorial Guinea, Republic of* gives `GNQ` (before: `GNB`), *Liechtenstein, Principality of* gives `LIE` (before: `LTU`), and *Aruba, Kingdom of the Netherlands* gives `ABW` (before: `NLD`). The regional aggregate *Sub-Saharan Africa (excluding high income)* is returned unchanged instead of giving `ESH`.
+### Changes in 1.1.6 and 1.1.4
 
-The regular expressions of Australia, Guinea-Bissau, Lithuania, the Netherlands, the United Kingdom, and Western Sahara are narrower; the other 244, and all codes and names, are the same. Every code and every English and French name still gives its own record, and the Czech name *Západní Sahara* is now recognized as well. Common spellings in other languages, e.g., *Litauen*, *Austràlia*, or *Sahara Zachodnia*, are still recognized; only a few rare ones that matched by chance, e.g., *Lithwania*, are returned unchanged.
+Version 1.1.6 had a new cover image (`resources/mconvertu.png`, with a small copy for GNU Octave in `doc/mconvertu.png`); the code, the bundled classification, and the results were unchanged. Version 1.1.4 gave six long country names used by the International Monetary Fund their own codes (e.g., *Mauritania, Islamic Republic of* gives `MRT`), returned the regional aggregate *Sub-Saharan Africa (excluding high income)* unchanged, and narrowed the regular expressions of six countries.
 
 ### Changes in 1.1.2
 
@@ -764,9 +767,7 @@ In MATLAB with Java, `\N{DESERET CAPITAL LETTER LONG I}` now matches `𐐀`, and
 
 MATLAB now matches the four forms of `i` as in pyconvertu and GNU Octave, including in classes and ranges. On both runtimes, a backreference in a case-insensitive pattern compares `İ` like `I` and keeps `ı` distinct. `Guinea-Bİssau` gives `GNB` instead of `GIN` in MATLAB. See Example 5 for a case-sensitive exception.
 
-In MATLAB, `^[^^]$` matches a single `i`, `I`, `İ`, or `ı` but not `^`. The second caret is a literal, not another negation. In verbose mode (`(?x)`), parentheses inside a line comment do not change a surrounding case-sensitive group.
-
-MATLAB with Java and GNU Octave now match `^(i)+\1$` on `iIi` and `^(?-i:(İ))\1$` on `İi`. Both reject long s (`ſ`) under `^(?a:[a-z])$`. Both now reject `^\B$` on empty text, as in Python 3.12. For an ASCII letter across engines, use `(?-i:[A-Za-z])`.
+In MATLAB, `^[^^]$` matches a single `i`, `I`, `İ`, or `ı` but not `^`. The second caret is a literal, not another negation. In verbose mode (`(?x)`), parentheses inside a line comment do not change a surrounding case-sensitive group. MATLAB with Java and GNU Octave now match `^(i)+\1$` on `iIi` and `^(?-i:(İ))\1$` on `İi`. Both reject long s (`ſ`) under `^(?a:[a-z])$`. Both now reject `^\B$` on empty text, as in Python 3.12. For an ASCII letter across engines, use `(?-i:[A-Za-z])`.
 
 ### Changes in 1.1.0
 
@@ -779,32 +780,31 @@ Version 1.1.0 adds GNU Octave 11 (tested with Octave 11.3) in the same package: 
 - Tests (`tests/test_mconvertu.m`, 408 checks): on MATLAB R2025b and R2026b, 338 pass and the 70 checks of the PCRE translation, the dotted and dotless I, and the private folder are skipped; in Octave 11.3, 400 pass and 8 that need string arrays, missing values, MATLAB's `help` listing of the namespace, or `import` are skipped. On 27,104 conversions, Octave gave the results of pyconvertu, rconvertu, and ConvertU.jl.
 - An Octave package (`mconvertu-1.1.0.tar.gz`, attached to the GitHub release) for `pkg install`.
 
-Version 1.0.0 (2026-12-04) was the first release: the MATLAB version of pyconvertu 1.2.0, rconvertu 1.2.0, ConvertU.jl 1.0.0, and Stata's `pyconvertu` 1.4.2 and `cconv` 1.1.2; the full list is in [CHANGELOG.md](CHANGELOG.md).
+Version 1.0.0 (2026-12-04) was the first release, tested with 325 checks: the MATLAB version of pyconvertu 1.2.0, rconvertu 1.2.0, ConvertU.jl 1.0.0, and Stata's `pyconvertu` 1.4.2 and `cconv` 1.1.2; the full list is in [CHANGELOG.md](CHANGELOG.md).
 
 - `convertu.cconv`, its alias `convertu.convertu`, and `convertu.check_classification` in the namespace `convertu`, with the bundled ISO 3166-1 classification of the other versions.
 - Matching in NFC without outer whitespace, with its own NFC (Unicode 16.0 tables, no Java), and a translation of Python `re` patterns for MATLAB's `regexp` (a match that consumes no characters counts, as in Python).
 - The rules of the other versions for `'data'` (those of `convertu.check_classification`, with the same messages), for files, for `'to'`, for `'info'` and `'dump'` (`true`, `false`, `1`, or `0`), and for missing values in `'text'` (kept).
 - A JSON reader that reads UTF-8 strictly, refuses `NaN` and `Infinity`, and keeps the keys and their order (a key repeated in a record keeps its last value), with a cache that is reused until the file's contents change, and a writer that writes as Python's `json.dump(..., ensure_ascii=False, indent=2)`, so the bundled file is written back byte for byte, and that writes a temporary file in the same folder (created exclusively and readable by the user only while it holds the text) and renames it over the destination atomically, so a failed write leaves an existing file unchanged.
-- Tests (`tests/test_mconvertu.m`, 325 checks).
 
 ## Citing
 
 If you use mconvertu in your work, please cite the version of the package you used:
 
-mconvertu, version 1.1.6: From/to Classification Converter [MATLAB package]. [Source repository](https://github.com/econcz/mconvertu).
+mconvertu, version 1.2.0: From/to Classification Converter [MATLAB package]. [Source repository](https://github.com/econcz/mconvertu).
 
 ```bibtex
 @manual{mconvertu,
   title   = {mconvertu: From/to Classification Converter},
   author  = {Bolotov, I.},
-  note    = {MATLAB package version 1.1.6},
+  note    = {MATLAB package version 1.2.0},
   url     = {https://github.com/econcz/mconvertu}
 }
 ```
 
 ## Acknowledgments
 
-The preparation of versions 1.0.0 and 1.1.0 — code, tests, and documentation — was assisted by Claude (Anthropic), an AI assistant.
+The preparation of versions 1.0.0, 1.1.0, and 1.2.0 — code, tests, and documentation — was assisted by Claude (Anthropic), an AI assistant.
 
 OpenAI ChatGPT assisted with testing, cross-language comparisons, and documentation for version 1.1.2.
 

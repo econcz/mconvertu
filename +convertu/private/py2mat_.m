@@ -983,6 +983,17 @@ end
 function t = ref_atom_(t, alphabet, ic, asc, pcre, wide, neg)
 % Move the members of the original set, never the endpoints of a range.
 % Test the alphabet before recoding and keep all other characters as is.
+% The answer depends on the arguments alone: keep it for the next call.
+persistent memo
+if isempty(memo) || memo.Count > 20000
+    memo = containers.Map('KeyType', 'char', 'ValueType', 'any');
+end
+key = sprintf('%d,', size(alphabet, 2), size(wide, 2), alphabet, wide, ...
+              ic, asc, pcre, neg, double(t));
+if isKey(memo, key)
+    t = memo(key);
+    return
+end
 hit = false(1, size(alphabet, 2));
 q = t;
 if ic
@@ -1018,6 +1029,7 @@ if any(hit)
 else
     t = ['(?:' other ')'];
 end
+memo(key) = t;
 end
 
 function [t, i] = hex_(p, i, m, cls, jvm)

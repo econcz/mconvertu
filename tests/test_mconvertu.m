@@ -1,7 +1,8 @@
 function test_mconvertu()
 %TEST_MCONVERTU Tests of mconvertu: the bundled classification (every code
-%   and English or French name converts to its own entry, to any of the
-%   eight fields, also padded and decomposed), unmatched text, the output
+%   and every name in seven languages converts to its own entry, to any of
+%   the ten fields, also padded and decomposed), the five ancillary
+%   classifications in its folder, unmatched text, the output
 %   types, the JSON reader and writer, the translation of Python regular
 %   expressions and zero-width matches, check_classification (also with
 %   containers.Map objects), the errors, and the files (strict UTF-8; NaN,
@@ -26,6 +27,10 @@ addpath(fileparts(fileparts(mfilename('fullpath'))));
 OCT = exist('OCTAVE_VERSION', 'builtin') == 5;
 STR = exist('string', 'class') == 8 || ~OCT;        % string and missing
 n = 0; fails = {}; skips = {};
+    function progress(part)
+        % a line per part: a run takes minutes with the bundled patterns
+        fprintf('test_mconvertu: %s ...\n', part);
+    end
     function check(cond, name)
         n = n + 1;
         if ~(islogical(cond) || isnumeric(cond)) || ~isscalar(cond) || ~cond
@@ -60,12 +65,14 @@ cc = @convertu.cconv;
 file = fullfile(fileparts(which('convertu.cconv')), 'classification.json');
 
 % the bundled classification: ISO 3166-1, 250 entries, the same file as
-% the default dictionary of pyconvertu 1.2.4, rconvertu 1.2.4, ConvertU.jl
-% 1.0.4, and Stata's pyconvertu 1.4.6 and cconv 1.1.6
-FIELDS = {'iso2', 'iso3', 'isoN', 'name_en', 'name_fr'};
-OUTPUTS = [FIELDS, {'name_ru', 'name_cs', 'name_zh'}];
-KEYS = {'regex', 'iso2', 'iso3', 'isoN', 'name_ru', 'name_cs', ...
-        'name_zh', 'name_en', 'name_fr'};
+% the default dictionary of pyconvertu 1.3.0, rconvertu 1.3.0, ConvertU.jl
+% 1.1.0, and Stata's pyconvertu 1.5.0 and cconv 1.2.0; the regular
+% expressions recognize the codes and the names in all seven languages
+NAMES = {'name_en', 'name_fr', 'name_es', 'name_ru', 'name_cs', ...
+         'name_ar', 'name_zh'};
+FIELDS = [{'iso2', 'iso3', 'isoN'}, NAMES];
+OUTPUTS = FIELDS;
+KEYS = [{'regex'}, FIELDS];
 R = cc('dump', true);
 check(isequal(size(R), [250 1]), 'dump size');
 check(isequal(fieldnames(R)', KEYS), 'dump fields');
@@ -77,7 +84,7 @@ check(numel(unique(iso3)) == 250, 'iso3 unique');
 info = cc('info', true);
 check(all(ismember(OUTPUTS, info.metadata(:, 1))), 'info metadata');
 check(strcmp(info.metadata{1, 1}, '* (Footnotes)'), 'info key kept');
-check(numel(info.sources) == 7, 'info sources');
+check(numel(info.sources) == 4, 'info sources');
 in = {};
 own = [];
 for j = 1:250
@@ -88,14 +95,16 @@ for j = 1:250
         end
     end
 end
-check(numel(in) == 5 * 250 - 1, 'inputs');
+check(numel(in) == 10 * 250 - 1, 'inputs');
 
+progress('every code and name into every field');
 % every code and name converts to its own entry, to any field, and the
 % result does not depend on the order of the entries (one match each)
 for f = OUTPUTS
     want = {R(own).(f{1})}';
     check(isequal(cc('to', f{1}, 'text', in), want), ['own entry ' f{1}]);
 end
+progress('reversed order, padded, and decomposed input');
 rev = struct('records', R(end:-1:1), 'metadata', {info.metadata}, ...
              'sources', {info.sources});
 check(isequal(cc('data', rev, 'to', 'iso3', 'text', in), iso3(own)), ...
@@ -124,15 +133,25 @@ check(strcmp(cc('data', small('^(\uac01)$'), 'to', 'code', ...
 check(strcmp(cc('data', small('^(\u1e69)$'), 'to', 'code', ...
                 'text', ['s' u_([775 803])]), 'X'), 'NFC reordering');
 
-% Czech, Russian, and Chinese names are output fields
-for f = {'name_ru', 'name_zh'}
+progress('names in seven languages and look-aheads');
+% names in all seven languages are recognized: English, French, Spanish,
+% Russian, Czech, Arabic, and Chinese (German is not one of them)
+for f = NAMES
     names = {R.(f{1})}';
-    check(isequal(cc('to', 'iso3', 'text', names), names), ['never ' f{1}]);
+    check(isequal(cc('to', 'iso3', 'text', names), iso3), ['names ' f{1}]);
 end
-names = {R.name_cs}';
-out = cc('to', 'iso3', 'text', names);
-h = ~strcmp(out, names);
-check(nnz(h) == 142 && isequal(out(h), iso3(h)), 'Czech names');
+seven = {'Alemania', u_([1050 1080 1090 1072 1081]), 'Japonsko', ...
+         u_([27861 22269]), u_([1605 1589 1585]), 'Deutschland'};
+check(isequal(cc('to', 'iso3', 'text', seven), ...
+              {'DEU', 'CHN', 'JPN', 'FRA', 'EGY', 'Deutschland'}), ...
+      'seven languages');
+
+% look-aheads keep rivers, gulfs, lakes, and cities from matching
+check(~any(cellfun('isempty', strfind({R.regex}, '(?!'))), 'look-aheads');
+waters = {'Niger River', 'Mexico City', 'Lake Chad', 'Gulf of Mexico'};
+check(isequal(cc('to', 'iso3', 'text', waters), waters), 'not countries');
+check(isequal(cc('to', 'iso3', 'text', {'Niger', 'Mexico'}), ...
+              {'NER', 'MEX'}), 'countries');
 
 % long country names get their own codes
 long = {'Mauritania, Islamic Republic of', ...
@@ -181,6 +200,53 @@ check(strcmp(cc('to', 'name_ru', 'text', ' Afghanistan '), afg.name_ru), ...
 check(strcmp(cc('to', 'name_zh', 'text', '004'), afg.name_zh), 'to name_zh');
 check(strcmp(cc('to', 'name_cs', 'text', 'AF'), afg.name_cs), 'to name_cs');
 
+progress('the five ancillary classifications');
+% the five ancillary classifications in the folder of the bundled one:
+% records, fields, and sources; every code and name converts to its own
+% entry (the numeric code 532 of the withdrawn ANG gives its successor,
+% XCG); the JSON writer reproduces each file byte for byte
+OTHERS = {'iso0639-2_all', 487, 9, 7; 'iso4217-2026_all', 182, 11, 8; ...
+          'isogroups-eu_ea', 28, 17, 9; 'isogroups-imf_weo', 196, 19, 5; ...
+          'isogroups-un_m49', 251, 37, 4};
+folder = fileparts(file);
+found = dir(fullfile(folder, '*.json'));
+check(isequal(sort({found.name}), sort([{'classification.json'}, ...
+              strcat(OTHERS(:, 1)', '.json')])), 'six classifications');
+for o = OTHERS'
+    g = fullfile(folder, [o{1} '.json']);
+    A = cc('json_file', g, 'dump', true);
+    ai = cc('json_file', g, 'info', true);
+    keys = setdiff(fieldnames(A)', {'regex'}, 'stable');
+    check(isequal(size(A), [o{2} 1]) && numel(keys) == o{3} && ...
+          numel(ai.sources) == o{4}, [o{1} ' size']);
+    check(all(all(cellfun(@ischar, struct2cell(A)))), [o{1} ' text']);
+    check(all(ismember(keys, ai.metadata(:, 1))), [o{1} ' metadata']);
+    ain = {};
+    aown = [];
+    for j = 1:numel(A)
+        for f = keys(strncmp(keys, 'iso', 3) | strncmp(keys, 'name_', 5))
+            av = A(j).(f{1});
+            if ~isempty(av) && ~(strcmp(av, '532') && strcmp(A(j).iso3, 'ANG'))
+                ain{end + 1, 1} = av;                   %#ok<AGROW>
+                aown(end + 1, 1) = j;                   %#ok<AGROW>
+            end
+        end
+    end
+    for f = {'iso3', keys{end}}
+        check(isequal(cc('json_file', g, 'to', f{1}, 'text', ain), ...
+                      {A(aown).(f{1})}'), [o{1} ' own entry ' f{1}]);
+    end
+    at = [tempname '.json'];
+    cc('data', struct('records', A, 'metadata', {ai.metadata}, ...
+                      'sources', {ai.sources}), 'json_file', at);
+    same = isequal(bytes_(at), bytes_(g));
+    delete_(at);
+    check(same, [o{1} ' byte for byte']);
+end
+check(strcmp(cc('json_file', fullfile(folder, 'iso4217-2026_all.json'), ...
+                'to', 'iso3', 'text', '532'), 'XCG'), 'ANG 532');
+
+progress('whitespace, unmatched text, types, files, and patterns');
 % outer whitespace (str.strip()) is ignored
 for p = {' ', char(9), u_(160), u_(12288), char(28), [' ' char(10) ' ']}
     check(strcmp(cc('to', 'iso3', 'text', [p{1} 'Czechia' p{1}]), 'CZE'), ...

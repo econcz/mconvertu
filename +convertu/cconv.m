@@ -2,10 +2,10 @@ function out = cconv(varargin)
 %CCONV Convert text into a target classification with a JSON mapping.
 %   OUT = convertu.cconv('to', FIELD, 'text', TEXT) converts each string
 %   of TEXT into the field FIELD of the first record of the classification
-%   whose regular expression matches it: e.g., country names in English or
-%   French and ISO 3166-1 codes into any of these codes or into the names
-%   in Czech, Russian, or Chinese. convertu.cconv('info', true) and
-%   convertu.cconv('dump', true) return the metadata and sources or the
+%   whose regular expression matches it: e.g., country names in English,
+%   French, Spanish, Russian, Czech, Arabic, or Chinese and ISO 3166-1
+%   codes into any of these names or codes. convertu.cconv('info', true)
+%   and convertu.cconv('dump', true) return the metadata and sources or the
 %   records of the classification instead. convertu.convertu is an alias.
 %
 %   Syntax:
@@ -74,12 +74,12 @@ function out = cconv(varargin)
 %
 %     'json_file' : char or string, default = the bundled file
 %       Path of a classification JSON file (a leading ~ is the home
-%       folder); +convertu/classification.json by default. Read when
-%       'data' is not supplied. The file must be UTF-8 (a byte order mark
-%       is skipped) and must not contain NaN or Infinity, which are not
-%       JSON; a key repeated in a record keeps its last value. The file is
-%       read on every call; the parsed classification is cached by path
-%       and reused until the file's contents change.
+%       folder); +convertu/classification.json by default (five ancillary
+%       files are beside it). Read when 'data' is not supplied. The file
+%       must be UTF-8 (a byte order mark is skipped) and must not contain
+%       NaN or Infinity, which are not JSON; a key repeated in a record
+%       keeps its last value. The file is read on every call; the parsed
+%       classification is cached by path and reused until the file changes.
 %
 %     'info' : logical, default = false
 %       Return a struct with the fields metadata, an n-by-2 cell array
@@ -99,7 +99,7 @@ function out = cconv(varargin)
 %       a valid name is written under its new name. To keep a
 %       classification exactly, keep its file, or pass a cell array of
 %       records that have their own fields only (see The Classification
-%       Format in the README). The bundled file is written back byte for
+%       Format in the README). The bundled files are written back byte for
 %       byte.
 %
 %     'to' : char or string
@@ -155,7 +155,7 @@ function out = cconv(varargin)
 %   Without Java (matlab -nojvm), the rename is not atomic, a link is
 %   resolved by isSymbolicLink as a whole and refused if it cannot be, and
 %   a named pipe is refused (see MATLAB-Specific Differences in the
-%   README). The bundled file read with 'info' and 'dump' is written back
+%   README). The bundled files read with 'info' and 'dump' are written back
 %   byte for byte.
 %
 %   In both MATLAB and GNU Octave, ^istanbul$ in a custom classification
